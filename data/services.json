@@ -1,0 +1,20 @@
+{
+  "intro": "Peer reviewing and student volunteering.",
+  "peer_review": [
+    {
+      "name": "ACM-SIAM Symposium on Discrete Algorithms (SODA)",
+      "years": "2027",
+      "url": "https://www.siam.org/conferences-events/siam-conferences/soda27/"
+    }
+  ],
+  "student_volunteers": [
+    {
+      "name": "COCOON",
+      "years": "2026"
+    },
+    {
+      "name": "APORS Youth Forum",
+      "years": "2026"
+    }
+  ]
+}

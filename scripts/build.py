@@ -57,7 +57,7 @@ def inline_icon(name: str) -> str:
 
 def nav_header(profile: dict, base: str, active: str) -> str:
     links = [("Home", "", "home"), ("Publications", "publications/", "publications"),
-             ("Peer Review", "peer-review/", "peer-review"), ("Photography", "photography/", "photography")]
+             ("Services", "services/", "services"), ("Photography", "photography/", "photography")]
     nav = "".join(
         f'<a href="{h(base + path)}" class="nav-link {"is-active" if key == active else ""}"'
         f'{" aria-current=\"page\"" if key == active else ""}>{h(label)}</a>'
@@ -225,23 +225,22 @@ def service_group(label: str, items: list[dict], marker: str) -> str:
           <div><h3>{title}</h3><p>{h(entry.get('area', ''))}</p></div>
           <span class="service-years">{h(entry.get('years', ''))}</span></li>''')
     if not rows:
-        rows.append('<li class="service-item service-empty">Add entries to data/reviews.json to begin.</li>')
+        rows.append('<li class="service-item service-empty">Add entries to data/services.json to begin.</li>')
     return f'''<section class="service-panel" aria-labelledby="{marker}-title">
       <div class="service-panel__header"><div class="service-emblem" aria-hidden="true">{marker}</div>
       <div><p class="section-kicker">ACADEMIC SERVICE</p><h2 id="{marker}-title">{h(label)}</h2></div></div>
       <ul class="service-list">{''.join(rows)}</ul></section>'''
 
 
-def review_page(reviews: dict) -> str:
-    banner = subpage_banner("ACADEMIC SERVICE", "Peer review", reviews.get("intro", ""), "✿")
+def services_page(services: dict) -> str:
+    banner = subpage_banner("ACADEMIC SERVICE", "Services", services.get("intro", ""), "✿")
     panels = []
-    if reviews.get("conferences"):
-        panels.append(service_group("Conferences", reviews["conferences"], "C"))
-    if reviews.get("journals"):
-        panels.append(service_group("Journals", reviews["journals"], "J"))
-    layout_class = "service-layout service-layout--single" if len(panels) <= 1 else "service-layout"
-    content = "".join(panels) if panels else '<p class="empty-state">No peer-review entries to display yet.</p>'
-    return banner + f'<div class="container content-section"><div class="{layout_class}">{content}</div><p class="service-note">I believe thoughtful reviewing is part of building a generous research community.</p></div>'
+    if services.get("peer_review"):
+        panels.append(service_group("Peer Review", services["peer_review"], "R"))
+    if services.get("student_volunteers"):
+        panels.append(service_group("Student Volunteer", services["student_volunteers"], "V"))
+    content = "".join(panels) if panels else '<p class="empty-state">No academic service entries to display yet.</p>'
+    return banner + f'<div class="container content-section"><div class="service-layout service-layout--stacked">{content}</div><p class="service-note">I believe thoughtful reviewing and volunteering are part of building a generous research community.</p></div>'
 
 
 def photography_page(settings: dict, photos: list[dict], base: str) -> str:
@@ -304,7 +303,7 @@ def photography_page(settings: dict, photos: list[dict], base: str) -> str:
 
 def build(base: str, output: Path) -> None:
     profile = get_json("profile.json")
-    reviews = get_json("reviews.json")
+    services = get_json("services.json")
     photography = get_json("photography.json")
     photos = collect_photos(ROOT / "public" / "photos", photography)
     publications = load_publications(ROOT / "data" / "publications")
@@ -318,7 +317,7 @@ def build(base: str, output: Path) -> None:
     pages = [
         ("", "home", "Home", home_page(profile, publications, base)),
         ("publications/", "publications", "Publications", publications_page(publications)),
-        ("peer-review/", "peer-review", "Peer Review", review_page(reviews)),
+        ("services/", "services", "Services", services_page(services)),
         ("photography/", "photography", "Photography", photography_page(photography, photos, base)),
     ]
     for path, active, title, content in pages:
@@ -339,18 +338,20 @@ def build(base: str, output: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(markup, encoding="utf-8")
 
-    # Preserve links from the previous version's /interests/ page.
-    old_path = output / "interests" / "index.html"
-    old_path.parent.mkdir(parents=True, exist_ok=True)
-    redirect_url = base + "photography/"
-    old_path.write_text(
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        f'<meta http-equiv="refresh" content="0;url={h(redirect_url)}">'
-        f'<link rel="canonical" href="{h(site_url + "/photography/" if site_url else redirect_url)}">'
-        '<title>Photography</title></head><body>'
-        f'<p>This page has moved to <a href="{h(redirect_url)}">Photography</a>.</p></body></html>',
-        encoding="utf-8",
-    )
+    # Preserve links to renamed pages.
+    for old, new, title in [("interests", "photography", "Photography"), ("peer-review", "services", "Services")]:
+        old_path = output / old / "index.html"
+        old_path.parent.mkdir(parents=True, exist_ok=True)
+        redirect_url = base + new + "/"
+        canonical_url = site_url + "/" + new + "/" if site_url else redirect_url
+        old_path.write_text(
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            f'<meta http-equiv="refresh" content="0;url={h(redirect_url)}">'
+            f'<link rel="canonical" href="{h(canonical_url)}">'
+            f'<title>{h(title)}</title></head><body>'
+            f'<p>This page has moved to <a href="{h(redirect_url)}">{h(title)}</a>.</p></body></html>',
+            encoding="utf-8",
+        )
     # Machine-readable output is handy for other tools and archive integrations.
     (output / "publications.json").write_text(json.dumps(publications, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (output / ".nojekyll").touch()

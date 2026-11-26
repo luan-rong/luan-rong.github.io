@@ -13,7 +13,7 @@ python scripts/build.py
 python -m http.server 8000 --directory dist
 ```
 
-打开 <http://localhost:8000/> 查看主页。其他页面在 `/publications/`、`/peer-review/`、`/photography/`。旧的 `/interests/` 会自动跳转到摄影集。
+打开 <http://localhost:8000/> 查看主页。其他页面在 `/publications/`、`/services/`、`/photography/`。旧的 `/peer-review/` 和 `/interests/` 会分别自动跳转到学术服务页和摄影集。
 
 每次更新内容后，再运行 `python scripts/build.py` 并刷新浏览器即可。`dist/` 是自动生成的目录，不需要手动修改。
 
@@ -28,7 +28,7 @@ python -m http.server 8000 --directory dist
 | 个人照片 | `public/assets/my-photo.jpg` | 放入照片后，将 `profile.json` 的 `avatar` 改为 `assets/my-photo.jpg` |
 | CV 下载按钮 | `public/assets/cv.pdf` | 放入 PDF 后，将 `profile.json` 的 `cv` 改为 `assets/cv.pdf`；留空则不出现按钮 |
 | Publications / preprints | `data/publications/` | 直接增加 `.bib` 或 `.ris`，允许一个文件含多条记录；删除示例文件 |
-| 审稿会议/期刊 | `data/reviews.json` | Conference 与 Journal 分开 |
+| 学术服务 | `data/services.json` | `peer_review` 与 `student_volunteers` 分开 |
 | 摄影作品 | `public/photos/` | 直接添加 JPG / PNG / WebP / AVIF，自动出现在相册中 |
 | 摄影作品标题、拍摄日期、地点、相册分类 | `data/photography.json` | 可选。不填写也能展示，只是默认从文件名生成标题 |
 | 窗边水彩背景 | `public/assets/window-watercolor.webp` | 替换同名图片即可；推荐宽图、WebP 格式 |
@@ -165,7 +165,7 @@ windowlight-academic/
 ├── .github/workflows/deploy.yml       # GitHub Pages 自动部署
 ├── data/
 │   ├── profile.json                    # 个人简介、照片、外部链接
-│   ├── reviews.json                    # Peer review
+│   ├── services.json                   # Academic services
 │   ├── photography.json                # 摄影作品可选标题、相册和拍摄信息
 │   └── publications/
 │       ├── 01-sample-conference.bib    # BibTeX 示例
@@ -216,10 +216,10 @@ python scripts/build.py --base /academic-homepage/
 - [ ] 替换 `Your Name` / University / 导师与知乎链接 / 邮箱
 - [ ] 上传自己的头像与 CV（CV 可选）
 - [ ] **删除两份示例论文**并导入自己的 `.bib` / `.ris`
-- [ ] 将 `data/reviews.json` 中的示例审稿经历换成真实记录
+- [ ] 在 `data/services.json` 中更新审稿和学生志愿者经历
 - [ ] 删除 `public/photos/demo-*.webp` 示例照片，并添加自己的摄影作品；按需修改 `data/photography.json`
 - [ ] 修改 `data/profile.json` 中的 `site_url`，提高 SEO 准确度
-- [ ] 部署后检查 Home / Publications / Peer Review / Photography 四页及所有外链
+- [ ] 部署后检查 Home / Publications / Services / Photography 四页及所有外链
 
 ---
 

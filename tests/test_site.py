@@ -96,16 +96,33 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(len(json.loads((path / 'publications.json').read_text())),
                              len(load_publications(ROOT / 'data/publications')))
             self.assertTrue((path / 'assets/window-watercolor.webp').exists())
-            self.assertTrue((path / 'peer-review/index.html').exists())
-            review_data = json.loads((ROOT / 'data/reviews.json').read_text(encoding='utf-8'))
-            review_html = (path / 'peer-review/index.html').read_text(encoding='utf-8')
-            for item in review_data.get('conferences', []) + review_data.get('journals', []):
-                self.assertIn(item['name'], review_html)
-            if not review_data.get('journals'):
-                self.assertNotIn('id="J-title"', review_html)
-            if not review_data.get('conferences'):
-                self.assertNotIn('id="C-title"', review_html)
-            self.assertNotIn('Add entries to data/reviews.json to begin.', review_html)
+            self.assertIn('href="/some-repository/services/"', main)
+            self.assertNotIn('href="/some-repository/peer-review/"', main)
+            service_data = json.loads((ROOT / 'data/services.json').read_text(encoding='utf-8'))
+            service_html = (path / 'services/index.html').read_text(encoding='utf-8')
+            self.assertIn('<title>Services | ', service_html)
+            self.assertIn('href="/some-repository/services/" class="nav-link is-active" aria-current="page"', service_html)
+            self.assertIn('service-layout--stacked', service_html)
+            sections = [('peer_review', 'R', 'Peer Review'), ('student_volunteers', 'V', 'Student Volunteer')]
+            for key, marker, label in sections:
+                heading = f'id="{marker}-title">{label}</h2>'
+                if service_data.get(key):
+                    self.assertIn(heading, service_html)
+                    panel = service_html.split(heading, 1)[1].split('</section>', 1)[0]
+                    for item in service_data[key]:
+                        self.assertIn(item['name'], panel)
+                        self.assertIn(item['years'], panel)
+                else:
+                    self.assertNotIn(heading, service_html)
+            if all(service_data.get(key) for key, _, _ in sections):
+                self.assertLess(service_html.index('id="R-title"'), service_html.index('id="V-title"'))
+            self.assertNotIn('Add entries to data/services.json to begin.', service_html)
+            legacy_review = (path / 'peer-review/index.html').read_text(encoding='utf-8')
+            self.assertIn('content="0;url=/some-repository/services/"', legacy_review)
+            self.assertIn('href="/some-repository/services/"', legacy_review)
+            sitemap = (path / 'sitemap.xml').read_text(encoding='utf-8')
+            self.assertIn('/services/</loc>', sitemap)
+            self.assertNotIn('/peer-review/</loc>', sitemap)
             self.assertTrue((path / 'photography/index.html').exists())
             gallery_html = (path / 'photography/index.html').read_text(encoding='utf-8')
             self.assertIn('id="photo-gallery"', gallery_html)
