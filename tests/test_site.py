@@ -272,6 +272,24 @@ class DesignTests(unittest.TestCase):
         self.assertIn('<span class="service-role">Student volunteer</span>', markup)
         self.assertLess(markup.index('id="R-title">Peer Review</h2>'), markup.index('id="V-title">Student Volunteer</h2>'))
 
+    def test_header_brand_icon(self):
+        import build as site_build
+        from unittest import mock
+        with TemporaryDirectory() as tmp:
+            (Path(tmp) / 'public/assets').mkdir(parents=True)
+            (Path(tmp) / 'public/assets/pet.webp').write_bytes(b'')
+            with mock.patch.object(site_build, 'ROOT', Path(tmp)):
+                markup = site_build.nav_header({'name_short': 'Rong Luan', 'brand_icon': '/assets/pet.webp'},
+                                                '/some-repository/', 'home')
+                self.assertIn('<a class="brand brand--icon" href="/some-repository/" aria-label="Rong Luan, home">'
+                              '<img class="brand-icon" src="/some-repository/assets/pet.webp" alt="" width="46" height="46" />'
+                              '<span class="brand-name">Rong Luan</span></a>', markup)
+                for missing in ('', None, 'assets/missing.webp'):
+                    plain = site_build.nav_header({'name_short': 'Rong Luan', 'brand_icon': missing}, '/', 'home')
+                    self.assertIn('<a class="brand" href="/" aria-label="Rong Luan, home">'
+                                  '<span class="brand-name">Rong Luan</span></a>', plain)
+                    self.assertNotIn('brand-icon', plain)
+
     def test_self_hosted_fonts_resolve(self):
         css = (ROOT / 'public/assets/site.css').read_text(encoding='utf-8')
         font_urls = re.findall(r"url\('([^']+)'\)", css)
