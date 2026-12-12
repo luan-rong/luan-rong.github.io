@@ -75,10 +75,10 @@ button { cursor: pointer; }
 .site-header { border-bottom: 1px solid var(--line-soft); background: var(--paper); }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 68px; }
 .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); font-family: var(--serif); font-size: 22px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
-.brand-icon { flex: none; width: 46px; height: 46px; border-radius: 50%; background: #e8ede3; box-shadow: 0 0 0 1px rgb(75 106 72 / 16%), 0 2px 6px rgb(46 62 64 / 10%); transition: transform .3s ease; }
-.brand:hover .brand-icon { transform: rotate(-9deg); }
+.brand-icon { flex: none; width: 48px; height: 48px; border-radius: 25%; background: #e8ede3; box-shadow: 0 0 0 1px rgb(75 106 72 / 16%), 0 2px 6px rgb(46 62 64 / 10%); transition: transform .3s ease; }
+.brand:hover .brand-icon { transform: rotate(-6deg); }
 /* Where the margin is wide enough, the picture hangs in it so the name lines up with the page text. */
-@media (min-width: 1240px) { .brand--icon { margin-left: -58px; } }
+@media (min-width: 1240px) { .brand--icon { margin-left: -60px; } }
 .nav { display: flex; align-items: center; gap: 4px; }
 .nav-link { padding: 7px 14px; border-radius: 999px; color: var(--text-2); font-size: 15px; font-weight: 500; white-space: nowrap; transition: background-color .2s, color .2s; }
 .nav-link:hover { background: #f0ece2; color: var(--ink); }

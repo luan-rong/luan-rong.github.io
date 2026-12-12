@@ -80,7 +80,7 @@ def inline_icon(name: str) -> str:
 
 
 def brand_icon_path(profile: dict) -> str:
-    """The small round picture beside the name in the header: a file under public/, or ''."""
+    """The small rounded-square picture beside the name in the header: a file under public/, or ''."""
     icon = str(profile.get("brand_icon") or "").strip().lstrip("/")
     return icon if icon and (ROOT / "public" / icon).is_file() else ""
 
@@ -92,7 +92,7 @@ def nav_header(profile: dict, base: str, active: str) -> str:
         items.append(f'<a href="{h(base + path)}"{state}>{h(label)}</a>')
     icon = brand_icon_path(profile)
     brand_class = "brand brand--icon" if icon else "brand"
-    icon_html = f'<img class="brand-icon" src="{h(base + icon)}" alt="" width="46" height="46" />' if icon else ""
+    icon_html = f'<img class="brand-icon" src="{h(base + icon)}" alt="" width="48" height="48" />' if icon else ""
     return f'''<header class="site-header">
       <div class="container header-inner">
         <a class="{brand_class}" href="{h(base)}" aria-label="{h(profile['name_short'])}, home">{icon_html}<span class="brand-name">{h(profile['name_short'])}</span></a>

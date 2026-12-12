@@ -282,7 +282,7 @@ class DesignTests(unittest.TestCase):
                 markup = site_build.nav_header({'name_short': 'Rong Luan', 'brand_icon': '/assets/pet.webp'},
                                                 '/some-repository/', 'home')
                 self.assertIn('<a class="brand brand--icon" href="/some-repository/" aria-label="Rong Luan, home">'
-                              '<img class="brand-icon" src="/some-repository/assets/pet.webp" alt="" width="46" height="46" />'
+                              '<img class="brand-icon" src="/some-repository/assets/pet.webp" alt="" width="48" height="48" />'
                               '<span class="brand-name">Rong Luan</span></a>', markup)
                 for missing in ('', None, 'assets/missing.webp'):
                     plain = site_build.nav_header({'name_short': 'Rong Luan', 'brand_icon': missing}, '/', 'home')

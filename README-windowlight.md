@@ -27,7 +27,7 @@ python -m http.server 8000 --directory dist
 | 导师个人主页、知乎链接 | `data/profile.json` | 修改 `bio` 中对应的 `url`，也可修改 `social_links` |
 | 个人照片 | `public/assets/my-photo.jpg` | 放入照片后，将 `profile.json` 的 `avatar` 改为 `assets/my-photo.jpg` |
 | CV 下载按钮 | `public/assets/cv.pdf` | 放入 PDF 后，将 `profile.json` 的 `cv` 改为 `assets/cv.pdf`；留空则不出现按钮 |
-| 页眉名字旁的圆形小图（狗狗） | `public/assets/dog-icon.webp` | 由 `profile.json` 的 `brand_icon` 指定；可换成任意正方形图片（约 160×160 像素即可），留空则只显示名字。宽屏时小图悬在左侧留白里，名字与正文左端对齐 |
+| 页眉名字旁的圆角方形小图（狗狗） | `public/assets/dog-icon.webp` | 由 `profile.json` 的 `brand_icon` 指定；可换成任意正方形图片（约 200×200 像素即可），留空则只显示名字。宽屏时小图悬在左侧留白里，名字与正文左端对齐 |
 | Publications / preprints | `data/publications/` | 直接增加 `.bib` 或 `.ris`，允许一个文件含多条记录；删除示例文件 |
 | 学术服务 | `data/services.json` | `peer_review` 与 `student_volunteers` 分开；可选字段见下方「学术服务」 |
 | 摄影作品 | `public/photos/` | 直接添加 JPG / PNG / WebP / AVIF，自动出现在相册中 |
