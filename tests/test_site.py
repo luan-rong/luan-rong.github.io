@@ -83,6 +83,26 @@ ER  -
 
 
 class BuildTests(unittest.TestCase):
+    def test_author_order_and_accepted_publication(self):
+        from build import home_page, publications_page
+        pubs = load_publications(ROOT / 'data/publications')
+        profile = json.loads((ROOT / 'data/profile.json').read_text(encoding='utf-8'))
+        aaai = next(p for p in pubs if p['title'] == 'Fair Division with Convertible Resources')
+        pmms = next(p for p in pubs if p['id'] == 'BeiLinLiuLuanTao2026PMMS')
+        self.assertEqual(aaai['authors'], 'Rong Luan, Minming Li, Xiaohui Bei')
+        self.assertEqual(aaai['status'], 'Accepted')
+        self.assertEqual(aaai['category'], 'Conference')
+        self.assertFalse(aaai['alphabetical_authors'])
+        self.assertFalse(aaai['links'])
+        self.assertTrue(pmms['alphabetical_authors'])
+        for markup in (home_page(profile, pubs, '/'), publications_page(pubs)):
+            self.assertIn('Papers marked (α-β) list authors in alphabetical order by surname.', markup)
+            self.assertIn('Fair Division with Convertible Resources', markup)
+            self.assertIn('<strong class="author-self">Rong Luan</strong>, Minming Li, Xiaohui Bei', markup)
+            self.assertIn('AAAI 2027 <span class="paper-status">· Accepted</span>', markup)
+            self.assertEqual(markup.count('class="author-order"'), 1)
+            self.assertNotIn('A little archive', markup)
+
     def test_root_and_project_base(self):
         path = ROOT / 'dist-test-only'
         try:

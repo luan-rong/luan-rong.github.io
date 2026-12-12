@@ -104,7 +104,7 @@ python -m http.server 8000 --directory dist
 }
 ```
 
-**支持的自定义字段**：`code`、`pdf`、`project`、`featured` 和 `highlight`。都可省略。`featured = {true}` 的论文会优先进入主页的「Recent publications」列表。`date = {2026-10-12}` 可提供更精确的日期。
+**支持的自定义字段**：`code`、`pdf`、`project`、`featured`、`highlight`、`author_order` 和 `status`。都可省略。`author_order = {alphabetical}` 会在作者列表末尾显示 (α-β)，但不会更改原始作者顺序；只应对明确采用按姓氏字母排序的论文设置。`status = {Accepted}` 可标注已录用但尚未正式发表的论文，无需添加不存在的 DOI 或 PDF 链接。`featured = {true}` 的论文会优先进入主页的「Recent publications」列表。`date = {2026-10-12}` 可提供更精确的日期。
 
 RIS 示例：
 

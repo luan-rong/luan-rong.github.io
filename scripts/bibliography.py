@@ -293,6 +293,8 @@ def normalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
         abstract = _ris_get(fields, "AB", "N2")
         featured = False
         highlight = ""
+        alphabetical_authors = False
+        status = ""
         note = _ris_get(fields, "N1")
         extra_fields = {}
     else:
@@ -309,6 +311,8 @@ def normalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
         abstract = fields.get("abstract", "")
         featured = str(fields.get("featured", "")).lower() in ("true", "yes", "1")
         highlight = fields.get("highlight", "")
+        alphabetical_authors = clean_tex(fields.get("author_order", "")).casefold() == "alphabetical"
+        status = fields.get("status", "")
         note = fields.get("note", "")
         extra_fields = fields
 
@@ -360,6 +364,8 @@ def normalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
         "links": links,
         "featured": featured,
         "highlight": clean_tex(highlight),
+        "alphabetical_authors": alphabetical_authors,
+        "status": clean_tex(status),
         "abstract": clean_tex(abstract),
         "note": clean_tex(note),
         "source": entry["source"],
