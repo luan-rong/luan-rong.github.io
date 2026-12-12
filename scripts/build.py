@@ -79,14 +79,23 @@ def inline_icon(name: str) -> str:
             + ICONS.get(name, ICONS["external"]) + '</svg>')
 
 
+def brand_icon_path(profile: dict) -> str:
+    """The small rounded-square picture beside the name in the header: a file under public/, or ''."""
+    icon = str(profile.get("brand_icon") or "").strip().lstrip("/")
+    return icon if icon and (ROOT / "public" / icon).is_file() else ""
+
+
 def nav_header(profile: dict, base: str, active: str) -> str:
     items = []
     for label, path, key in NAV:
         state = ' class="nav-link is-active" aria-current="page"' if key == active else ' class="nav-link"'
         items.append(f'<a href="{h(base + path)}"{state}>{h(label)}</a>')
+    icon = brand_icon_path(profile)
+    brand_class = "brand brand--icon" if icon else "brand"
+    icon_html = f'<img class="brand-icon" src="{h(base + icon)}" alt="" width="48" height="48" />' if icon else ""
     return f'''<header class="site-header">
       <div class="container header-inner">
-        <a class="brand" href="{h(base)}" aria-label="{h(profile['name_short'])}, home">{h(profile['name_short'])}</a>
+        <a class="{brand_class}" href="{h(base)}" aria-label="{h(profile['name_short'])}, home">{icon_html}<span class="brand-name">{h(profile['name_short'])}</span></a>
         <nav class="nav" aria-label="Main navigation">{"".join(items)}</nav>
       </div>
     </header>'''
@@ -521,6 +530,8 @@ def build(base: str, output: Path) -> None:
     profile = {**profile, "avatar": render_avatar(profile, output)}
     if str(profile.get("cv") or "").strip() and not cv_url(profile, base):
         print(f"[warning] CV was set but file not found: public/{profile['cv']}", file=sys.stderr)
+    if str(profile.get("brand_icon") or "").strip() and not brand_icon_path(profile):
+        print(f"[warning] brand_icon was set but file not found: public/{profile['brand_icon']}", file=sys.stderr)
     template = (ROOT / "templates" / "layout.html").read_text(encoding="utf-8")
     site_url = str(profile.get("site_url", "")).strip().rstrip("/")
     version = asset_version()
