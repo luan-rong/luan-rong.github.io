@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import sys
+from collections import Counter
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
@@ -23,6 +24,8 @@ from photography import collect_photos, render_photo_variants
 
 ROOT = Path(__file__).resolve().parent.parent
 ALPHA_NOTE = "Papers marked (α-β) list authors in alphabetical order by surname."
+# Why mathematicians list authors alphabetically: the AMS statement on joint research.
+ALPHA_WHY_URL = "https://www.ams.org/learning-careers/leaders/CultureStatement04.pdf"
 CATEGORIES = ("Journal", "Conference", "Preprint", "Other")
 CATEGORY_LABELS = {"Journal": "Journals", "Conference": "Conferences", "Preprint": "Preprints", "Other": "Other"}
 NAV = [("Home", "", "home"), ("Publications", "publications/", "publications"),
@@ -62,6 +65,9 @@ ICONS = {
     "prev": '<path d="m15 5-7 7 7 7"/>',
     "next": '<path d="m9 5 7 7-7 7"/>',
     "zoom": '<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>',
+    "review": '<path d="M6 2h9l5 5v15H6z"/><path d="M14.5 2v5.5H20M9 14.5l2.3 2.3L16 12"/>',
+    "volunteer": '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.6 6-5.6s6 2.3 6 5.6M15.5 5a3.2 3.2 0 0 1 0 6.2M17.6 14.6c2 .7 3.4 2.6 3.4 5.4"/>',
+    "shuffle": '<path d="M3 7h3.2c1.6 0 2.6.6 3.5 2l4.6 6.9c.9 1.4 1.9 2.1 3.5 2.1H21M3 17h3.2c1.6 0 2.6-.6 3.5-2M14.3 9c.9-1.4 1.9-2 3.5-2H21M18 4l3 3-3 3M18 15l3 3-3 3"/>',
 }
 
 
@@ -160,8 +166,8 @@ def paper_entry(pub: dict, self_name: str, full: bool = False) -> str:
              if first_link else h(pub["title"]))
     authors = ", ".join(f'<strong class="author-self">{h(name)}</strong>' if name == self_name else h(name)
                         for name in pub["authors"].split(", ") if name)
-    if pub.get("alphabetical_authors"):
-        authors += ' <span class="author-order" title="Authors listed alphabetically by surname">(α-β)</span>'
+    if authors and pub.get("alphabetical_authors"):
+        authors = '<span class="author-order" title="Authors listed alphabetically by surname">(α-β)</span> ' + authors
     venue = h(pub["venue"])
     year = str(pub.get("year") or "")
     if year and year not in pub["venue"]:
@@ -184,6 +190,12 @@ def paper_entry(pub: dict, self_name: str, full: bool = False) -> str:
         {highlight}{abstract}{f'<div class="paper-links">{buttons}</div>' if buttons else ''}
       </div>
     </article>'''
+
+
+def alpha_note_html() -> str:
+    """The (α-β) explanation, with a link to why mathematics orders authors alphabetically."""
+    return (f'{h(ALPHA_NOTE)} <a class="why-link" href="{h(ALPHA_WHY_URL)}"{external_attrs(ALPHA_WHY_URL)}>'
+            f'Why?<span class="sr-only"> (AMS statement, PDF)</span>{inline_icon("external")}</a>')
 
 
 def home_papers(pubs: list[dict], limit: int = 3) -> list[dict]:
@@ -218,7 +230,7 @@ def home_page(profile: dict, pubs: list[dict], base: str, services: dict | None 
     papers = home_papers(pubs)
     entries = "".join(paper_entry(pub, profile["name"]) for pub in papers)
     heading = "Publications" if len(papers) == len(pubs) else "Selected publications"
-    note = f'<p class="section-note">{h(ALPHA_NOTE)}</p>' if any(p["alphabetical_authors"] for p in papers) else ""
+    note = f'<p class="section-note">{alpha_note_html()}</p>' if any(p["alphabetical_authors"] for p in papers) else ""
     avatar = base + str(profile.get("avatar") or "assets/avatar-placeholder.svg").lstrip("/")
     affiliation = "".join(f"<span>{h(part)}</span>" for part in (profile.get("department"), profile.get("affiliation")) if part)
     tags = "".join(f"<li>{h(tag)}</li>" for tag in profile.get("research_tags", []))
@@ -257,23 +269,26 @@ def home_page(profile: dict, pubs: list[dict], base: str, services: dict | None 
     </section>'''
 
 
-def page_head(title: str, intro: str = "", kicker: str = "", action: str = "", title_id: str = "page-title") -> str:
+def page_head(title: str, intro: str = "", kicker: str = "", action: str = "", title_id: str = "page-title",
+              intro_html: str = "") -> str:
+    """intro is plain text; intro_html is trusted markup built by this script."""
     kicker_html = f'<p class="page-kicker">{h(kicker)}</p>' if kicker else ""
-    intro_html = f'<p class="page-intro">{h(intro)}</p>' if intro else ""
+    intro_html = intro_html or h(intro)
+    intro_block = f'<p class="page-intro">{intro_html}</p>' if intro_html else ""
     return f'''<section class="page-head" aria-labelledby="{h(title_id)}"><div class="container page-head__inner">
-      <div class="page-head__copy">{kicker_html}<h1 id="{h(title_id)}">{h(title)}</h1>{intro_html}</div>
+      <div class="page-head__copy">{kicker_html}<h1 id="{h(title_id)}">{h(title)}</h1>{intro_block}</div>
       {action}
     </div></section>'''
 
 
 def publications_page(pubs: list[dict], profile: dict | None = None) -> str:
     profile = profile or get_json("profile.json")
-    intro = ALPHA_NOTE if any(p["alphabetical_authors"] for p in pubs) else ""
+    intro = alpha_note_html() if any(p["alphabetical_authors"] for p in pubs) else ""
     scholar = next((safe_url(link.get("url", "")) for link in profile.get("social_links", [])
                     if link.get("icon") == "scholar" and safe_url(link.get("url", ""))), "")
     action = (f'<a class="more-link" href="{h(scholar)}"{external_attrs(scholar)}>Google Scholar {inline_icon("external")}</a>'
               if scholar else "")
-    head = page_head("Publications", intro, action=action)
+    head = page_head("Publications", action=action, intro_html=intro)
     if not pubs:
         return head + '<section class="container content-section"><p class="empty-state">Add a .bib or .ris file in data/publications/ to show papers here.</p></section>'
     counts = {cat: sum(1 for p in pubs if p["category"] == cat) for cat in CATEGORIES}
@@ -299,77 +314,170 @@ def publications_page(pubs: list[dict], profile: dict | None = None) -> str:
       </section>'''
 
 
-def service_group(label: str, items: list[dict], marker: str) -> str:
-    rows = []
-    for entry in items:
-        name = h(entry.get("name", ""))
-        link = safe_url(entry.get("url", ""))
-        title = f'<a href="{href(link)}"{external_attrs(link)}>{name}{inline_icon("external")}</a>' if link else name
-        area = f'<p class="service-area">{h(entry["area"])}</p>' if entry.get("area") else ""
-        rows.append(f'''<li class="service-item"><span class="service-years">{h(entry.get('years', ''))}</span>
-          <div class="service-text"><h3>{title}</h3>{area}</div></li>''')
+# data/services.json key, heading, id prefix, icon and badge color, role shown on each entry
+SERVICE_GROUPS = (
+    ("peer_review", "Peer Review", "R", "review", "Reviewer"),
+    ("student_volunteers", "Student Volunteer", "V", "volunteer", "Student volunteer"),
+)
+
+
+def service_abbr(entry: dict) -> str:
+    """Badge text: an explicit abbr, "(SODA)" in the name, or a leading acronym such as COCOON or APORS."""
+    explicit = str(entry.get("abbr") or "").strip()
+    if explicit:
+        return explicit
+    name = str(entry.get("name") or "")
+    match = ACRONYM_IN_PARENS.search(name)
+    if match:
+        return match.group(1)
+    first = name.split()[0] if name.split() else ""
+    return first if BARE_ACRONYM.fullmatch(first) and sum(char.isupper() for char in first) >= 2 else ""
+
+
+def service_entry(entry: dict, kind: str, default_role: str) -> str:
+    """One row in the style of a publication: venue badge, title, role and year, website button."""
+    name = h(entry.get("name", ""))
+    years = str(entry.get("years") or "").strip()
+    link = safe_url(entry.get("url", ""))
+    title = f'<a href="{href(link)}"{external_attrs(link)}>{name}</a>' if link else name
+    badge = "".join(f'<span class="service-badge__{part}">{h(text)}</span>'
+                    for part, text in (("abbr", service_abbr(entry)), ("year", years)) if text)
+    role = str(entry.get("role") or default_role).strip()
+    meta = " ".join(part for part in (
+        f'<span class="service-role">{h(role)}</span>' if role else "",
+        f'<span class="service-date">· {h(years)}</span>' if years and role else h(years),
+    ) if part)
+    area = f'<p class="service-area">{h(entry["area"])}</p>' if entry.get("area") else ""
+    button = (f'<div class="paper-links"><a class="paper-link" href="{href(link)}"{external_attrs(link)}>'
+              f'Website {inline_icon("external")}</a></div>') if link else ""
+    return f'''<li class="service-item">
+          <span class="service-badge service-badge--{kind}" aria-hidden="true">{badge}</span>
+          <div class="service-body"><h3 class="service-title">{title}</h3>
+            {f'<p class="service-meta">{meta}</p>' if meta else ''}{area}{button}</div></li>'''
+
+
+def service_group(label: str, items: list[dict], marker: str, kind: str = "review", role: str = "") -> str:
+    rows = [service_entry(entry, kind, role) for entry in items]
     if not rows:
         rows.append('<li class="service-item service-empty">Add entries to data/services.json to begin.</li>')
     return f'''<section class="service-group" aria-labelledby="{marker}-title">
-      <h2 id="{marker}-title">{h(label)}</h2>
-      <ul class="service-list">{''.join(rows)}</ul></section>'''
+      <div class="service-group__head"><span class="service-group__icon service-group__icon--{kind}" aria-hidden="true">{inline_icon(kind)}</span>
+        <h2 id="{marker}-title">{h(label)}</h2></div>
+      <ul class="service-list" role="list">{''.join(rows)}</ul></section>'''
 
 
 def services_page(services: dict) -> str:
-    groups = []
-    if services.get("peer_review"):
-        groups.append(service_group("Peer Review", services["peer_review"], "R"))
-    if services.get("student_volunteers"):
-        groups.append(service_group("Student Volunteer", services["student_volunteers"], "V"))
+    groups = [service_group(label, services[key], marker, kind, role)
+              for key, label, marker, kind, role in SERVICE_GROUPS if services.get(key)]
     content = "".join(groups) if groups else '<p class="empty-state">No academic service entries to display yet.</p>'
     return (page_head("Academic service", services.get("intro", ""))
             + f'<div class="container content-section"><div class="service-layout service-layout--stacked">{content}</div></div>')
 
 
+def photo_alt(photo: dict) -> str:
+    if photo.get("alt"):
+        return photo["alt"]
+    return f"Photograph from {photo['date_label']}" if photo.get("date_label") else "Photograph"
+
+
+def cover_photos(settings: dict, photos: list[dict]) -> list[dict]:
+    """Up to three prints for the page header: those named in cover_photos, else the newest of each shape."""
+    by_file = {photo["file"]: photo for photo in photos}
+    chosen = []
+    for name in settings.get("cover_photos") or []:
+        photo = by_file.get(str(name))
+        if photo and photo not in chosen:
+            chosen.append(photo)
+    chosen = chosen[:3]
+    if not chosen:
+        wide = [p for p in photos if p["orientation"] in ("landscape", "wide")]
+        tall = [p for p in photos if p["orientation"] not in ("landscape", "wide")]
+        chosen = wide[:1] + tall[:2]
+        chosen += [p for p in photos if p not in chosen][:3 - len(chosen)]
+    # The first print is the wide one at the back of the stack.
+    return sorted(chosen, key=lambda p: p["orientation"] not in ("landscape", "wide"))
+
+
+def photo_facts(photos: list[dict], show_exif: bool) -> str:
+    years = sorted({p["date"][:4] for p in photos if p.get("date")})
+    cameras = Counter(p["camera"] for p in photos if p.get("camera"))
+    facts = [("Photographs" if len(photos) != 1 else "Photograph", str(len(photos)))]
+    if years:
+        facts.append(("Years" if len(years) > 1 else "Year", years[0] if len(years) == 1 else f"{years[0]}–{years[-1]}"))
+    if cameras and show_exif:
+        top = cameras.most_common(1)[0][0]
+        facts.append(("Camera", top + (f" + {len(cameras) - 1} more" if len(cameras) > 1 else "")))
+    return '<dl class="photo-facts">' + "".join(
+        f'<div><dt>{h(label)}</dt><dd>{h(value)}</dd></div>' for label, value in facts) + '</dl>'
+
+
 def photography_page(settings: dict, photos: list[dict], base: str) -> str:
-    """An image-first gallery: no album filters, randomized in the visitor's browser."""
+    """Header prints, then an image-first gallery: no album filters, randomized in the visitor's browser."""
+    show_exif = settings.get("show_exif", True) is not False
     cards = []
     for photo in photos:
         original = base + photo['url']
         preview = base + photo['display_url']
         thumbnail = base + photo['thumb_url']
-        cards.append(f'''<article class="photo-card photo-card--{h(photo['orientation'])}">
+        exposure = photo.get('settings', '') if show_exif else ''
+        brief = photo.get('settings_brief', '') if show_exif else ''
+        gear = " · ".join(part for part in (photo.get('camera'), photo.get('lens')) if part) if show_exif else ''
+        heading = photo['title'] or photo['date_label']
+        detail = " · ".join(part for part in (photo['location'], photo['date_label'] if photo['title'] else '', brief) if part)
+        caption = "".join(part for part in (
+            f'<span class="photo-caption__title">{h(heading)}</span>' if heading else '',
+            f'<span class="photo-caption__meta">{h(detail)}</span>' if detail else '',
+        ))
+        cards.append(f'''<figure class="photo-card photo-card--{h(photo['orientation'])}">
           <a class="photo-card__link" href="{h(original)}" data-photo-preview="{h(preview)}"
-             data-photo-title="{h(photo['title'])}" data-photo-alt="{h(photo['alt'])}"
-             data-photo-date="{h(photo['date_label'])}" data-photo-location="{h(photo['location'])}">
+             data-photo-title="{h(photo['title'])}" data-photo-alt="{h(photo_alt(photo))}"
+             data-photo-date="{h(photo['date_label'])}" data-photo-location="{h(photo['location'])}"
+             data-photo-settings="{h(exposure)}" data-photo-gear="{h(gear)}">
             <span class="photo-frame" style="aspect-ratio: {photo['width']} / {photo['height']}">
               <img src="{h(thumbnail)}" width="{photo['width']}" height="{photo['height']}"
-                   alt="{h(photo['alt'])}" loading="lazy" decoding="async" />
+                   alt="{h(photo_alt(photo))}" loading="lazy" decoding="async" />
               <span class="photo-zoom" aria-hidden="true">{inline_icon('zoom')}</span>
             </span>
           </a>
-        </article>''')
+          {f'<figcaption class="photo-caption">{caption}</figcaption>' if caption else ''}
+        </figure>''')
+    prints = "".join(
+        f'''<span class="print print--{index}"><img src="{h(base + photo['thumb_url'])}" alt="" decoding="async" />'''
+        f'''{f'<span class="print__caption">{h(photo["date_label"])}</span>' if photo['date_label'] else ''}</span>'''
+        for index, photo in enumerate(cover_photos(settings, photos), 1))
     gallery_or_empty = (
         '<div class="photo-gallery" id="photo-gallery">' + ''.join(cards) + '</div>'
         if photos else '<div class="photo-empty"><h3>The gallery is waiting for its first photograph.</h3>'
                        '<p>Add a JPG, PNG, WebP, or AVIF image to <code>public/photos/</code> and rebuild the site.</p></div>'
     )
     quote = settings.get('ending_quote', '')
-    count = f"{len(photos)} photograph{'s' if len(photos) != 1 else ''}"
-    head = page_head(settings.get('title', 'Photography'), settings.get('intro', 'just some random snapshots as I travel around.'),
-                     kicker=settings.get('eyebrow', 'say cheese, kaccha!'), title_id="photo-page-title")
-    return head + f'''
+    return f'''<section class="photo-hero{' photo-hero--text-only' if not prints else ''}" aria-labelledby="photo-page-title">
+      <div class="photo-hero__copy">
+        <p class="page-kicker">{h(settings.get('eyebrow', 'say cheese, kaccha!'))}</p>
+        <h1 id="photo-page-title">{h(settings.get('title', 'Photography'))}</h1>
+        <p class="photo-hero__intro">{h(settings.get('intro', 'just some random snapshots as I travel around.'))}</p>
+        {photo_facts(photos, show_exif) if photos else ''}
+      </div>
+      {f'<div class="photo-hero__prints" aria-hidden="true">{prints}</div>' if prints else ''}
+    </section>
     <section class="container photography-content" aria-labelledby="photo-gallery-heading">
       <div class="gallery-head">
         <div><h2 id="photo-gallery-heading">{h(settings.get('gallery_title', 'Through my lens'))}</h2>
         <p>{h(settings.get('gallery_note', 'capturing the moments.'))}</p></div>
-        <p class="photo-counter" aria-live="polite">{count}</p>
+        {f'<button class="shuffle-button" id="photo-shuffle" type="button" hidden>{inline_icon("shuffle")}<span>Shuffle</span></button>' if len(photos) > 1 else ''}
       </div>
+      <p class="sr-only" id="photo-status" aria-live="polite"></p>
       {gallery_or_empty}
-      {f'<p class="photo-endnote">{h(quote)}</p>' if quote else ''}
+      {f'<figure class="photo-quote"><blockquote><p>{h(quote)}</p></blockquote></figure>' if quote else ''}
     </section>
     <dialog class="photo-lightbox" id="photo-lightbox" aria-label="Photograph viewer">
       <div class="lightbox-panel">
         <button class="lightbox-close" type="button" aria-label="Close photo">{inline_icon('close')}</button>
         <button class="lightbox-arrow lightbox-prev" type="button" aria-label="Previous photograph">{inline_icon('prev')}</button>
         <figure class="lightbox-figure"><img id="lightbox-image" alt="" />
-          <figcaption><span><strong id="lightbox-title"></strong><span id="lightbox-details"></span></span>
-          <span id="lightbox-position"></span><a id="lightbox-original" href="#" target="_blank" rel="noopener noreferrer">Original {inline_icon('external')}</a></figcaption>
+          <figcaption><span class="lightbox-text"><strong id="lightbox-title"></strong><span id="lightbox-details"></span>
+            <span id="lightbox-settings"></span><span id="lightbox-gear"></span></span>
+          <span class="lightbox-meta"><span id="lightbox-position"></span><a id="lightbox-original" href="#" target="_blank" rel="noopener noreferrer">Original {inline_icon('external')}</a></span></figcaption>
         </figure>
         <button class="lightbox-arrow lightbox-next" type="button" aria-label="Next photograph">{inline_icon('next')}</button>
       </div>

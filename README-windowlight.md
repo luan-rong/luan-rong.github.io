@@ -28,9 +28,10 @@ python -m http.server 8000 --directory dist
 | 个人照片 | `public/assets/my-photo.jpg` | 放入照片后，将 `profile.json` 的 `avatar` 改为 `assets/my-photo.jpg` |
 | CV 下载按钮 | `public/assets/cv.pdf` | 放入 PDF 后，将 `profile.json` 的 `cv` 改为 `assets/cv.pdf`；留空则不出现按钮 |
 | Publications / preprints | `data/publications/` | 直接增加 `.bib` 或 `.ris`，允许一个文件含多条记录；删除示例文件 |
-| 学术服务 | `data/services.json` | `peer_review` 与 `student_volunteers` 分开 |
+| 学术服务 | `data/services.json` | `peer_review` 与 `student_volunteers` 分开；可选字段见下方「学术服务」 |
 | 摄影作品 | `public/photos/` | 直接添加 JPG / PNG / WebP / AVIF，自动出现在相册中 |
-| 摄影作品标题、拍摄日期、地点、相册分类 | `data/photography.json` | 可选。不填写也能展示，只是默认从文件名生成标题 |
+| 摄影作品标题、拍摄日期、地点 | `data/photography.json` | 可选。不填写也能展示：日期读自照片 EXIF，`IMG_1026` 这类相机文件名不会被当作标题 |
+| 摄影集顶部的三张照片 | `data/photography.json` 的 `cover_photos` | 填文件名；不填时自动选最新的一张横图和两张竖图 |
 | 窗边水彩背景 | `public/assets/window-watercolor.webp` | 替换同名图片即可；推荐宽图、WebP 格式。桌面端显示在首页卡片右侧并向左渐隐，手机端变为顶部横幅 |
 | 论文左侧的会议/期刊标签 | `.bib` 中的 `abbr` 字段 | 可选；不填时自动生成，见第 4 节 |
 | 字体 | `public/assets/fonts/` 与 `site.css` 顶部的 `@font-face` | 已自托管 Source Serif 4 与 Inter，无需联网加载 |
@@ -52,11 +53,30 @@ python -m http.server 8000 --directory dist
 
 不带 `url` 的片段仅显示为普通文字；带 `url` 的片段自动成为超链接。所有文本由生成器自动 HTML 转义。
 
+### 学术服务（Services）
+
+`/services/` 的排版与论文列表一致：左侧是会议标签（缩写 + 年份，审稿为蓝色，志愿者为绿色），右侧是会议全称、身份与年份，有链接时再加一个 Website 按钮。每一条可以写：
+
+```json
+{
+  "name": "ACM-SIAM Symposium on Discrete Algorithms (SODA)",
+  "years": "2027",
+  "url": "https://www.siam.org/conferences-events/siam-conferences/soda27/",
+  "role": "Sub-reviewer",
+  "abbr": "SODA",
+  "area": "Track A"
+}
+```
+
+只有 `name` 和 `years` 必填。标签上的缩写不填 `abbr` 时自动生成：取名称括号里的缩写（`(SODA)`），或开头的大写缩写（`APORS Youth Forum` → APORS）；都没有时只显示年份。`role` 默认是 Reviewer（`peer_review`）或 Student volunteer（`student_volunteers`）；`area` 会显示为一行小字。首页的学术服务摘要只显示缩写和年份，例如 SODA 2027。
+
 ## 3. Photography：只放自己的摄影作品
 
 摄影集地址为 `/photography/`。页面只展示照片，不再按 Travel / Nature / City / Everyday 等类别分组，也没有分类筛选按钮、示例照片或「COLLECTED MOMENTS」栏目。
 
-**浏览者每次刷新页面时，浏览器都会随机打乱全部照片的顺序**（Fisher–Yates shuffle，使用 `Math.random()`）；这一逻辑在网页端运行，而不是在构建时固定排列。关闭 JavaScript 时仍可以浏览照片，只是没有随机排列与放大弹窗。构建时 Pillow 会读取照片的真实尺寸与 EXIF 旋转信息，生成不裁切、保持原图长宽比的轻量 WebP 缩略图，以及更清晰的放大预览图。点按照片可以打开预览，放大窗口中的 Original 链接可查看未经压缩的原图。方向键 `←` / `→` 切换，`Esc` 退出。
+页面顶部是一张米色卡片：左边是标题、介绍和三个数字（照片数量、拍摄年份、相机型号），右边是三张叠放的「冲印照片」，选哪三张由 `cover_photos` 决定。下方的相册里，每张照片都像一张白边冲印照片，底下写着拍摄月份和焦距、光圈、快门；放大窗口里还会显示 ISO、相机和镜头。这些信息都是构建时从照片 EXIF 读出来的，**不会读取 GPS 位置信息**。不想显示相机参数时，把 `data/photography.json` 中的 `show_exif` 改为 `false`。
+
+**浏览者每次刷新页面时，浏览器都会随机打乱全部照片的顺序**（Fisher–Yates shuffle，使用 `Math.random()`）；这一逻辑在网页端运行，而不是在构建时固定排列。相册右上角的 Shuffle 按钮可以再洗一次牌。打乱时会试几十种顺序，选三列底部最整齐的一种，避免一列特别长。关闭 JavaScript 时仍可以浏览照片，只是没有随机排列、Shuffle 按钮与放大弹窗。构建时 Pillow 会读取照片的真实尺寸与 EXIF 旋转信息，生成不裁切、保持原图长宽比的轻量 WebP 缩略图，以及更清晰的放大预览图。点按照片可以打开预览，放大窗口中的 Original 链接可查看未经压缩的原图。方向键 `←` / `→` 切换，`Esc` 退出。
 
 ### 添加或删除照片
 
@@ -78,9 +98,16 @@ python -m http.server 8000 --directory dist
 }
 ```
 
-以上条目是可选元数据，填写时请放在 `photos` 数组内部；不会改变随机顺序或生成分类筛选。缩略图只显示照片，放大时可显示文字信息。缩略图与放大预览会自动根据真实照片宽高（含 EXIF 旋转）保持原始比例，完全不会裁切；不需要手动设置 `orientation`。
+以上条目是可选元数据，填写时请放在 `photos` 数组内部；不会改变随机顺序或生成分类筛选。有 `title` 的照片在说明中显示标题，没有的显示拍摄月份。`date` 优先于文件名里的日期，文件名里的日期又优先于 EXIF 拍摄时间。`alt` 是给读屏软件的图片描述，没写时使用标题或「Photograph from Jan 2023」。缩略图与放大预览会自动根据真实照片宽高（含 EXIF 旋转）保持原始比例，完全不会裁切；不需要手动设置 `orientation`。
 
-**性能提示**：网站会自动为每张照片生成最长边 900px 的 WebP 缩略图和最长边 2200px 的放大预览图，网页不再直接加载十几 MB 的原始 JPG。原图仍保留在 `public/photos/` 中，仅点击 Original 链接时访问。要在本地构建，请先执行 `python -m pip install Pillow`。图片在公开仓库中可被任何人下载，请注意 GPS/EXIF 信息。
+顶部三张照片的写法（文件名与 `public/photos/` 中一致，横图会自动放在最后面那张）：
+
+```json
+"cover_photos": ["IMG_6972.JPG", "IMG_6434.JPG", "IMG_6437.JPG"],
+"show_exif": true
+```
+
+**性能提示**：网站会自动为每张照片生成最长边 900px 的 WebP 缩略图和最长边 2200px 的放大预览图，网页不再直接加载十几 MB 的原始 JPG。原图仍保留在 `public/photos/` 中，仅点击 Original 链接时访问。要在本地构建，请先执行 `python -m pip install Pillow`。**网页本身不显示 GPS，但原图在公开仓库中可被任何人下载，原图里的 EXIF（包括 GPS，如果相机记录了）也会一起公开**；上传前可用系统自带的照片工具删除位置信息。
 
 ---
 
@@ -106,7 +133,7 @@ python -m http.server 8000 --directory dist
 }
 ```
 
-**支持的自定义字段**：`code`、`pdf`、`project`、`featured`、`highlight`、`author_order`、`status` 和 `abbr`。都可省略。`author_order = {alphabetical}` 会在作者列表末尾显示 (α-β)，但不会更改原始作者顺序；只应对明确采用按姓氏字母排序的论文设置。`status = {Accepted}` 可标注已录用但尚未正式发表的论文，无需添加不存在的 DOI 或 PDF 链接。`featured = {true}` 的论文会优先进入主页的论文列表（论文总数不超过三篇时标题为 Publications，否则为 Selected publications）。`abbr = {EC}` 可指定论文左侧的会议/期刊标签；不填时自动生成：arXiv 预印本显示 arXiv，`AAAI 2027` 显示 AAAI，`ACM-SIAM Symposium on Discrete Algorithms (SODA)` 这类括号内缩写显示 SODA，其余显示 Journal / Conference 等类别名。`date = {2026-10-12}` 可提供更精确的日期。
+**支持的自定义字段**：`code`、`pdf`、`project`、`featured`、`highlight`、`author_order`、`status` 和 `abbr`。都可省略。`author_order = {alphabetical}` 会在作者列表开头显示 (α-β)，但不会更改原始作者顺序；只应对明确采用按姓氏字母排序的论文设置。只要页面上有这样的论文，说明文字后面就会出现一个 Why? 链接，指向美国数学会（AMS）的声明，说明数学界为何按字母顺序署名。`status = {Accepted}` 可标注已录用但尚未正式发表的论文，无需添加不存在的 DOI 或 PDF 链接。`featured = {true}` 的论文会优先进入主页的论文列表（论文总数不超过三篇时标题为 Publications，否则为 Selected publications）。`abbr = {EC}` 可指定论文左侧的会议/期刊标签；不填时自动生成：arXiv 预印本显示 arXiv，`AAAI 2027` 显示 AAAI，`ACM-SIAM Symposium on Discrete Algorithms (SODA)` 这类括号内缩写显示 SODA，其余显示 Journal / Conference 等类别名。`date = {2026-10-12}` 可提供更精确的日期。
 
 RIS 示例：
 
@@ -168,7 +195,7 @@ windowlight-academic/
 ├── data/
 │   ├── profile.json                    # 个人简介、照片、外部链接
 │   ├── services.json                   # Academic services
-│   ├── photography.json                # 摄影作品可选标题、相册和拍摄信息
+│   ├── photography.json                # 摄影集文字、顶部三张照片、可选标题和拍摄信息
 │   └── publications/
 │       ├── 01-sample-conference.bib    # BibTeX 示例
 │       └── 02-sample-preprint.ris       # RIS 示例
@@ -182,7 +209,7 @@ windowlight-academic/
 │   └── site.js
 ├── scripts/
 │   ├── bibliography.py                 # BibTeX/RIS 自动解析 + 日期排序
-│   ├── photography.py                  # 摄影集自动扫描、信息整理和日期排序
+│   ├── photography.py                  # 摄影集扫描、EXIF 拍摄参数（不读 GPS）和日期排序
 │   └── build.py                        # 生成四个静态页面
 ├── templates/layout.html              # 统一 HTML 框架
 ├── tests/test_site.py                  # 解析/构建测试
@@ -208,6 +235,7 @@ python scripts/build.py --base /academic-homepage/
 
 - 字体自托管：姓名、标题和论文题目使用 Source Serif 4，正文使用 Inter（均为 SIL Open Font License，许可证见 `public/assets/fonts/`）。不向 Google Fonts 等第三方发送请求，在国内访问也不受影响；希腊字母与扩展拉丁字符的字体子集只在页面用到时才下载。
 - 首页是研究优先的布局：姓名、职位、简介、研究方向、联系方式，随后是论文、学术服务摘要，最后一行链接到摄影集。
+- Services 页沿用论文列表的样式（左侧彩色标签、衬线标题、按钮）；Photography 页顶部是叠放的冲印照片和拍摄统计，相册中每张照片下方标注拍摄月份与参数。
 - 背景使用独立 WebP 插画；头像可换为 `.jpg` / `.png` / `.webp`，构建时会自动生成最长边 480px 的 WebP 版本供网页使用，原图保持不变。
 - CSS 与 JS 链接带有内容哈希（`?v=…`），重新部署后浏览器不会继续使用旧样式。
 - 页面在手机、平板和桌面有响应式布局；无需任何浏览器框架。

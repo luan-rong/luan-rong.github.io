@@ -12,7 +12,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from bibliography import clean_tex, load_publications, normalize_entry, parse_bibtex, parse_ris, safe_url
 from build import build
-from photography import collect_photos, parse_date, fallback_title, render_photo_variants
+from photography import (collect_photos, parse_date, fallback_title, format_exposure, is_camera_filename,
+                         render_photo_variants)
 from PIL import Image
 
 
@@ -102,6 +103,11 @@ class BuildTests(unittest.TestCase):
             self.assertIn('<strong class="author-self">Rong Luan</strong>, Minming Li, Xiaohui Bei', markup)
             self.assertIn('AAAI 2027 <span class="paper-status">· Accepted</span>', markup)
             self.assertEqual(markup.count('class="author-order"'), 1)
+            # (α-β) opens the author list, and the note explains why with a link.
+            self.assertIn('<p class="paper-authors"><span class="author-order" title="Authors listed alphabetically by surname">'
+                          '(α-β)</span> Xiaohui Bei, ', markup)
+            self.assertEqual(markup.count('href="https://www.ams.org/learning-careers/leaders/CultureStatement04.pdf" '
+                                          'target="_blank" rel="noopener noreferrer">Why?'), 1)
             self.assertNotIn('A little archive', markup)
 
     def test_root_and_project_base(self):
@@ -181,6 +187,13 @@ class BuildTests(unittest.TestCase):
             self.assertIn('capturing the moments.', gallery_html)
             self.assertNotIn('Links worth keeping', gallery_html)
             self.assertNotIn('Beyond the papers', gallery_html)
+            self.assertIn('class="photo-hero', gallery_html)
+            self.assertEqual(gallery_html.count('class="print print--'), min(3, len(uploaded_photos)))
+            self.assertIn('class="photo-facts"', gallery_html)
+            self.assertIn('id="photo-shuffle" type="button" hidden>', gallery_html)
+            self.assertIn('id="lightbox-settings"', gallery_html)
+            # Camera file names (IMG_6434) are not shown as titles or alt text.
+            self.assertNotRegex(gallery_html, r'(?i)"Img[ _]\d')
             self.assertFalse(any(photo['demo'] for photo in uploaded_photos))
             for photo in uploaded_photos:
                 self.assertTrue((path / 'photos' / photo['file']).exists())
@@ -234,6 +247,31 @@ class DesignTests(unittest.TestCase):
         self.assertIn('href="/photography/">photography</a>', markup)
         self.assertLess(markup.index('id="papers-title"'), markup.index('id="service-title"'))
 
+    def test_service_rows_follow_publications(self):
+        from build import service_abbr, services_page
+        self.assertEqual(service_abbr({'name': 'ACM-SIAM Symposium on Discrete Algorithms (SODA)'}), 'SODA')
+        self.assertEqual(service_abbr({'name': 'International Computing and Combinatorics Conference (COCOON)'}), 'COCOON')
+        self.assertEqual(service_abbr({'name': 'APORS Youth Forum'}), 'APORS')
+        self.assertEqual(service_abbr({'name': 'Workshop on Fair Division'}), '')
+        self.assertEqual(service_abbr({'name': 'Conference on Web and Internet Economics', 'abbr': 'WINE'}), 'WINE')
+        markup = services_page({
+            'intro': 'Service.',
+            'peer_review': [{'name': 'ACM-SIAM Symposium on Discrete Algorithms (SODA)', 'years': '2027',
+                             'url': 'https://example.org/soda27/'},
+                            {'name': 'ACM Conference on Economics and Computation (EC)', 'years': '2026', 'role': 'Sub-reviewer'}],
+            'student_volunteers': [{'name': 'Workshop on Fair Division', 'years': '2026'}],
+        })
+        self.assertIn('<span class="service-badge service-badge--review" aria-hidden="true"><span class="service-badge__abbr">SODA'
+                      '</span><span class="service-badge__year">2027</span></span>', markup)
+        self.assertIn('<h3 class="service-title"><a href="https://example.org/soda27/" target="_blank" rel="noopener noreferrer">'
+                      'ACM-SIAM Symposium on Discrete Algorithms (SODA)</a></h3>', markup)
+        self.assertIn('<span class="service-role">Reviewer</span> <span class="service-date">· 2027</span>', markup)
+        self.assertIn('<span class="service-role">Sub-reviewer</span>', markup)
+        self.assertEqual(markup.count('class="paper-link"'), 1)
+        self.assertIn('<span class="service-badge service-badge--volunteer" aria-hidden="true"><span class="service-badge__year">2026', markup)
+        self.assertIn('<span class="service-role">Student volunteer</span>', markup)
+        self.assertLess(markup.index('id="R-title">Peer Review</h2>'), markup.index('id="V-title">Student Volunteer</h2>'))
+
     def test_self_hosted_fonts_resolve(self):
         css = (ROOT / 'public/assets/site.css').read_text(encoding='utf-8')
         font_urls = re.findall(r"url\('([^']+)'\)", css)
@@ -284,6 +322,77 @@ class PhotographyTests(unittest.TestCase):
         self.assertEqual(photos[0]['album'], 'City')
         self.assertEqual(photos[0]['orientation'], 'portrait')
 
+    def test_camera_file_names_stay_untitled(self):
+        for stem in ('IMG_6434', 'DSC01234', '_MG_1234', 'PXL_20230101_123456789', '20230806_091949', 'P1012345'):
+            self.assertTrue(is_camera_filename(stem), stem)
+        for stem in ('blue-hour', '2026-05-12-blue-hour', 'Kyoto', 'IMG', 'IMG_6434 edit'):
+            self.assertFalse(is_camera_filename(stem), stem)
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / 'IMG_6434.JPG').write_bytes(b'mock')
+            (folder / 'IMG_6435.JPG').write_bytes(b'mock')
+            photos = collect_photos(folder, {'photos': [{'file': 'IMG_6435.JPG', 'title': 'Skytree'}]})
+        titles = {p['file']: p['title'] for p in photos}
+        self.assertEqual(titles, {'IMG_6434.JPG': '', 'IMG_6435.JPG': 'Skytree'})
+
+    def test_exposure_formatting(self):
+        cases = {0.00125: '1/800s', 1 / 60: '1/60s', 0.000125: '1/8000s', 0.5: '1/2s', 0.3: '0.3s', 2.0: '2s', 30: '30s'}
+        for seconds, label in cases.items():
+            self.assertEqual(format_exposure(seconds), label)
+
+    def test_exif_details_and_dates_but_never_gps(self):
+        from PIL import ExifTags
+        exif = Image.Exif()
+        exif[ExifTags.Base.Make] = 'Canon'
+        exif[ExifTags.Base.Model] = 'Canon EOS 90D'
+        shot = exif.get_ifd(ExifTags.IFD.Exif)
+        shot[ExifTags.Base.DateTimeOriginal] = '2023:01:06 08:35:13'
+        shot[ExifTags.Base.FNumber] = 5.6
+        shot[ExifTags.Base.ExposureTime] = 0.00125
+        shot[ExifTags.Base.ISOSpeedRatings] = 100
+        shot[ExifTags.Base.FocalLength] = 85.0
+        shot[ExifTags.Base.LensModel] = 'EF-S18-135mm f/3.5-5.6 IS USM'
+        gps = exif.get_ifd(ExifTags.IFD.GPSInfo)
+        gps[ExifTags.GPS.GPSLatitudeRef] = 'N'
+        gps[ExifTags.GPS.GPSLatitude] = (1.0, 20.0, 47.0)
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            Image.new('RGB', (300, 200), 'white').save(folder / 'IMG_1026.JPG', exif=exif)
+            Image.new('RGB', (200, 300), 'white').save(folder / '2024-05-01-dated-by-name.jpg', exif=exif)
+            photos = render_photo_variants(folder, folder / 'out', collect_photos(folder, {'photos': []}))
+        by_file = {p['file']: p for p in photos}
+        camera = by_file['IMG_1026.JPG']
+        self.assertEqual((camera['date'], camera['date_label']), ('2023-01-06', 'Jan 2023'))
+        self.assertEqual(camera['camera'], 'Canon EOS 90D')
+        self.assertEqual(camera['lens'], 'EF-S18-135mm f/3.5-5.6 IS USM')
+        self.assertEqual(camera['settings'], '85mm · f/5.6 · 1/800s · ISO 100')
+        self.assertEqual(camera['settings_brief'], '85mm · f/5.6 · 1/800s')
+        # A date in the file name wins over the camera clock; newest first.
+        self.assertEqual(by_file['2024-05-01-dated-by-name.jpg']['date'], '2024-05-01')
+        self.assertEqual([p['file'] for p in photos], ['2024-05-01-dated-by-name.jpg', 'IMG_1026.JPG'])
+        for photo in photos:
+            self.assertFalse([key for key in photo if 'gps' in key.lower() or 'lat' in key.lower()])
+            self.assertNotIn('47.0', json.dumps(photo))
+        from build import photography_page
+        page = photography_page({'cover_photos': ['IMG_1026.JPG']}, photos, '/')
+        self.assertIn('<span class="photo-caption__title">Jan 2023</span><span class="photo-caption__meta">85mm · f/5.6 · 1/800s</span>', page)
+        self.assertIn('data-photo-settings="85mm · f/5.6 · 1/800s · ISO 100" data-photo-gear="Canon EOS 90D · EF-S18-135mm', page)
+        self.assertIn('alt="Photograph from Jan 2023"', page)
+        self.assertIn('<dt>Camera</dt><dd>Canon EOS 90D</dd>', page)
+        self.assertIn('<dt>Years</dt><dd>2023–2024</dd>', page)
+        quiet = photography_page({'show_exif': False}, photos, '/')
+        self.assertNotIn('Canon', quiet)
+        self.assertNotIn('1/800s', quiet)
+
+    def test_cover_photos(self):
+        from build import cover_photos
+        photos = [{'file': f'{i}.jpg', 'orientation': shape} for i, shape in
+                  enumerate(['portrait', 'portrait', 'landscape', 'wide', 'portrait', 'square'])]
+        self.assertEqual([p['file'] for p in cover_photos({}, photos)], ['2.jpg', '0.jpg', '1.jpg'])
+        chosen = cover_photos({'cover_photos': ['4.jpg', 'missing.jpg', '3.jpg', '4.jpg']}, photos)
+        self.assertEqual([p['file'] for p in chosen], ['3.jpg', '4.jpg'])
+        self.assertEqual([p['file'] for p in cover_photos({}, photos[:1])], ['0.jpg'])
+        self.assertEqual(cover_photos({}, []), [])
 
 
     def test_webp_variants_keep_original_orientation_and_proportions(self):
