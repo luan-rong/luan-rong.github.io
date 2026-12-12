@@ -296,6 +296,7 @@ def normalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
         alphabetical_authors = False
         status = ""
         note = _ris_get(fields, "N1")
+        abbr = ""
         extra_fields = {}
     else:
         title = fields.get("title", "")
@@ -314,6 +315,7 @@ def normalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
         alphabetical_authors = clean_tex(fields.get("author_order", "")).casefold() == "alphabetical"
         status = fields.get("status", "")
         note = fields.get("note", "")
+        abbr = fields.get("abbr", "")
         extra_fields = fields
 
     title = clean_tex(title)
@@ -366,6 +368,7 @@ def normalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
         "highlight": clean_tex(highlight),
         "alphabetical_authors": alphabetical_authors,
         "status": clean_tex(status),
+        "abbr": clean_tex(abbr),
         "abstract": clean_tex(abstract),
         "note": clean_tex(note),
         "source": entry["source"],

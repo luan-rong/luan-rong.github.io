@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f8f5ec" />
+  <meta name="theme-color" content="#fbf9f4" />
   <meta name="description" content="{{META_DESCRIPTION}}" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="{{PAGE_TITLE}}" />
@@ -11,8 +11,10 @@
   {{CANONICAL}}
   <title>{{PAGE_TITLE}}</title>
   <link rel="icon" type="image/svg+xml" href="{{BASE}}assets/favicon.svg" />
-  <link rel="stylesheet" href="{{BASE}}assets/site.css" />
-  <script defer src="{{BASE}}assets/site.js"></script>
+  <link rel="preload" href="{{BASE}}assets/fonts/source-serif-4-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="{{BASE}}assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="{{BASE}}assets/site.css?v={{ASSET_VERSION}}" />
+  <script defer src="{{BASE}}assets/site.js?v={{ASSET_VERSION}}"></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main-content">Skip to main content</a>
