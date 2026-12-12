@@ -2,6 +2,7 @@
 
 Drop jpg/jpeg/png/webp/avif files in public/photos/ to publish them.
 Optional labels in data/photography.json are matched by relative filename.
+Camera, lens, date and exposure come from EXIF; location (GPS) data is never read.
 """
 from __future__ import annotations
 
@@ -13,6 +14,11 @@ from urllib.parse import quote
 
 ALLOWED_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.avif'}
 ALLOWED_ORIENTATIONS = {'portrait', 'landscape', 'square', 'wide'}
+# Names cameras and phones give files (IMG_6434, DSC01234, _MG_1234, PXL_2023…, 20230806_091949, P1012345):
+# they make poor titles, so such photos stay untitled unless data/photography.json names them.
+CAMERA_FILENAME = re.compile(
+    r'(?:_?(?:IMG|DSC[FN]?|MG|DJI|PXL|GOPR|MVIMG|SAM|CIMG|PICT|DCIM)[_-]?\d[\w-]*|P\d{7}|\d{8}[_-]\d{6}\w*)',
+    re.IGNORECASE)
 
 
 def parse_date(value: str) -> tuple[str, str]:
@@ -32,6 +38,86 @@ def fallback_title(stem: str) -> str:
     value = re.sub(r'^\d{4}[-_]\d{2}[-_]\d{2}[-_]', '', stem)
     value = re.sub(r'[_-]+', ' ', value).strip()
     return value.title() or 'Untitled moment'
+
+
+def is_camera_filename(stem: str) -> bool:
+    return bool(CAMERA_FILENAME.fullmatch(stem.strip()))
+
+
+def _number(value) -> str:
+    """5.6 -> '5.6', 13.0 -> '13'."""
+    return f"{float(value):.1f}".rstrip('0').rstrip('.')
+
+
+def format_exposure(seconds) -> str:
+    """0.00125 -> '1/800s', 0.5 -> '1/2s', 0.3 -> '0.3s', 2.0 -> '2s'."""
+    value = float(seconds)
+    if value <= 0:
+        return ''
+    if value >= 1:
+        return f"{value:g}s"
+    denominator = 1 / value
+    if abs(denominator - round(denominator)) <= 0.05 * denominator:
+        return f"1/{round(denominator)}s"
+    return f"{value:.1f}s"
+
+
+def exif_details(image) -> dict:
+    """Camera, lens, capture date and exposure settings of an opened Pillow image.
+
+    Only these fields are read: the GPS block is never touched, so locations
+    cannot leak into the generated pages.
+    """
+    from PIL import ExifTags
+    try:
+        exif = image.getexif()
+        shot = exif.get_ifd(ExifTags.IFD.Exif)
+    except Exception:
+        return {}
+    tags = ExifTags.Base
+
+    def text(tag) -> str:
+        value = shot.get(tag, exif.get(tag))
+        if isinstance(value, bytes):
+            value = value.decode('utf-8', 'ignore')
+        return str(value).replace('\x00', '').strip() if value is not None else ''
+
+    def number(tag):
+        value = shot.get(tag, exif.get(tag))
+        if isinstance(value, (tuple, list)):
+            value = value[0] if value else None
+        try:
+            value = float(value)
+        except (TypeError, ValueError, ZeroDivisionError):
+            return None
+        return value if value > 0 else None
+
+    details = {}
+    taken = text(tags.DateTimeOriginal) or text(tags.DateTime)
+    try:
+        details['date'] = datetime.strptime(taken[:10], '%Y:%m:%d').strftime('%Y-%m-%d')
+    except ValueError:
+        pass
+    make, model = text(tags.Make), text(tags.Model)
+    if model and make and make.split()[0].casefold() not in model.casefold():
+        model = f'{make} {model}'
+    if model or make:
+        details['camera'] = model or make
+    if text(tags.LensModel):
+        details['lens'] = text(tags.LensModel)
+    focal, aperture = number(tags.FocalLength), number(tags.FNumber)
+    exposure, iso = number(tags.ExposureTime), number(tags.ISOSpeedRatings)
+    brief = [part for part in (
+        f'{_number(focal)}mm' if focal else '',
+        f'f/{_number(aperture)}' if aperture else '',
+        format_exposure(exposure) if exposure else '',
+    ) if part]
+    full = brief + ([f'ISO {round(iso)}'] if iso else [])
+    if full:
+        # The gallery captions use the brief form; the photo viewer shows ISO as well.
+        details['settings'] = ' · '.join(full)
+        details['settings_brief'] = ' · '.join(brief)
+    return details
 
 
 def collect_photos(photo_dir: Path, settings: dict) -> list[dict]:
@@ -63,7 +149,7 @@ def collect_photos(photo_dir: Path, settings: dict) -> list[dict]:
         orientation = str(info.get('orientation', 'landscape')).lower()
         if orientation not in ALLOWED_ORIENTATIONS:
             orientation = 'landscape'
-        title = str(info.get('title') or fallback_title(photo.stem))
+        title = str(info.get('title') or ('' if is_camera_filename(photo.stem) else fallback_title(photo.stem)))
         album = str(info.get('album') or 'Moments')
         # The demo- prefix makes AI-generated sample photographs unmistakable.
         is_demo = photo.name.lower().startswith('demo-')
@@ -110,6 +196,7 @@ def render_photo_variants(photo_dir: Path, output_dir: Path, photos: list[dict])
         display_path = displays / (digest + ".webp")
         try:
             with Image.open(source) as raw:
+                details = exif_details(raw)
                 image = ImageOps.exif_transpose(raw)
                 width, height = image.size
                 if not width or not height:
@@ -133,6 +220,10 @@ def render_photo_variants(photo_dir: Path, output_dir: Path, photos: list[dict])
             orientation = "square"
         else:
             orientation = "landscape"
+        # A date from data/photography.json or the filename wins over the camera clock.
+        date, date_label = photo["date"], photo["date_label"]
+        if not date and details.get("date"):
+            date, date_label = parse_date(details["date"])
         optimized.append({
             **photo,
             "thumb_url": "assets/photo-thumbs/" + thumb_path.name,
@@ -140,5 +231,12 @@ def render_photo_variants(photo_dir: Path, output_dir: Path, photos: list[dict])
             "width": width,
             "height": height,
             "orientation": orientation,
+            "date": date,
+            "date_label": date_label,
+            "camera": details.get("camera", ""),
+            "lens": details.get("lens", ""),
+            "settings": details.get("settings", ""),
+            "settings_brief": details.get("settings_brief", ""),
         })
+    optimized.sort(key=lambda p: (p["date"], p["file"].casefold()), reverse=True)
     return optimized

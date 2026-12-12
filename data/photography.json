@@ -5,5 +5,11 @@
   "gallery_title": "Through my lens",
   "gallery_note": "capturing the moments.",
   "ending_quote": "Some moments are worth keeping, even when words fall short.",
+  "cover_photos": [
+    "IMG_6972.JPG",
+    "IMG_6434.JPG",
+    "IMG_6437.JPG"
+  ],
+  "show_exif": true,
   "photos": []
 }

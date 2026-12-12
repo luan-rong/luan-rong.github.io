@@ -41,22 +41,85 @@
   const gallery = document.querySelector('#photo-gallery');
   if (!gallery) return;
   const cards = [...gallery.querySelectorAll('.photo-card')];
-  for (let i = cards.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [cards[i], cards[j]] = [cards[j], cards[i]];
+
+  // CSS columns fill top to bottom, so a random order can leave one column far
+  // longer than the others. Deal each card to the shortest column instead.
+  const columnCount = () => {
+    const style = getComputedStyle(gallery);
+    const gap = parseFloat(style.columnGap) || 0;
+    const width = parseFloat(style.columnWidth);
+    const most = parseInt(style.columnCount, 10) || 1;
+    if (Number.isNaN(width)) return most;
+    return Math.max(1, Math.min(most, Math.floor((gallery.clientWidth + gap) / (width + gap))));
+  };
+  const deal = (order, count, sizes) => {
+    const heights = new Array(count).fill(0);
+    const piles = heights.map(() => []);
+    for (const card of order) {
+      const shortest = heights.indexOf(Math.min(...heights));
+      piles[shortest].push(card);
+      heights[shortest] += sizes.get(card);
+    }
+    return { order: piles.flat(), spread: Math.max(...heights) - Math.min(...heights) };
+  };
+  let columns = 0;
+  // Every visit (and every Shuffle) deals several random orders and shows the
+  // one whose columns end most evenly: still random, but without a ragged end.
+  const shuffle = () => {
+    if (!cards.length) return;
+    columns = columnCount();
+    const spacing = parseFloat(getComputedStyle(cards[0]).marginBottom) || 0;
+    const sizes = new Map(cards.map(card => [card, card.offsetHeight + spacing]));
+    let best = null;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      for (let i = cards.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [cards[i], cards[j]] = [cards[j], cards[i]];
+      }
+      const dealt = deal(cards, columns, sizes);
+      if (!best || dealt.spread < best.spread) best = dealt;
+    }
+    cards.splice(0, cards.length, ...best.order);
+    gallery.append(...cards);
+  };
+  shuffle();
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (columnCount() !== columns) shuffle(); }, 150);
+  });
+
+  // The Shuffle button deals the prints again; it only appears when JavaScript runs.
+  const shuffleButton = document.querySelector('#photo-shuffle');
+  const status = document.querySelector('#photo-status');
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (shuffleButton) {
+    shuffleButton.hidden = false;
+    shuffleButton.addEventListener('click', () => {
+      const redeal = () => {
+        shuffle();
+        gallery.classList.remove('is-shuffling');
+        if (status) status.textContent = `Shuffled ${cards.length} photographs.`;
+      };
+      if (calm.matches) { redeal(); return; }
+      gallery.classList.add('is-shuffling');
+      setTimeout(redeal, 220);
+    });
   }
-  gallery.append(...cards);
 
   const dialog = document.querySelector('#photo-lightbox');
   const image = document.querySelector('#lightbox-image');
   const title = document.querySelector('#lightbox-title');
   const details = document.querySelector('#lightbox-details');
+  const settings = document.querySelector('#lightbox-settings');
+  const gear = document.querySelector('#lightbox-gear');
   const position = document.querySelector('#lightbox-position');
   const originalLink = document.querySelector('#lightbox-original');
   const closeButton = dialog?.querySelector('.lightbox-close');
   let current = null;
   let lastFocused = null;
-  const visibleLinks = () => cards.map(card => card.querySelector('.photo-card__link'));
+  // The viewer steps through photos in page order (down each column in turn).
+  const visibleLinks = () => [...gallery.querySelectorAll('.photo-card__link')];
 
   if (!dialog || typeof dialog.showModal !== 'function') return;
 
@@ -65,9 +128,13 @@
     current = link;
     image.src = link.dataset.photoPreview || link.href;
     if (originalLink) originalLink.href = link.href;
-    image.alt = link.dataset.photoAlt || link.dataset.photoTitle || 'Photograph';
-    title.textContent = link.dataset.photoTitle || '';
-    details.textContent = [link.dataset.photoLocation, link.dataset.photoDate].filter(Boolean).join(' · ');
+    const data = link.dataset;
+    image.alt = data.photoAlt || data.photoTitle || 'Photograph';
+    // Untitled photographs are headed by their date instead.
+    title.textContent = data.photoTitle || data.photoDate || 'Photograph';
+    details.textContent = [data.photoLocation, data.photoTitle ? data.photoDate : ''].filter(Boolean).join(' · ');
+    if (settings) settings.textContent = data.photoSettings || '';
+    if (gear) gear.textContent = data.photoGear || '';
     position.textContent = `${visible.indexOf(link) + 1} / ${visible.length}`;
   };
   const move = step => {
