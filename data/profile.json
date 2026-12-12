@@ -1,7 +1,7 @@
 {
   "name": "Rong Luan",
   "name_short": "Rong Luan",
-  "role": "Mathematics PhD Student",
+  "role": "PhD Student in Mathematics",
   "department": "School of Physical and Mathematical Sciences",
   "affiliation": "Nanyang Technological University",
   "location": "Singapore",
@@ -9,22 +9,39 @@
   "avatar": "assets/avatar.jpg",
   "cv": "",
   "site_url": "https://luan-rong.github.io",
-  "site_description": "Research, Ideas, and Life.",
-  "hero_eyebrow": "Personal Homepage",
-  "hero_quote": "A quiet place for curious minds and little wonders.",
+  "site_description": "Rong Luan — PhD student in mathematics at Nanyang Technological University. Research in algorithmic game theory, fair division, and computational social choice.",
   "bio": [
-    { "text": "Hello! I am a PhD student at " },
-    { "text": "School of Physical and Mathematical Sciences, NTU" },
-    { "text": ", fortunate to be advised by " },
-    { "text": "Xiaohui Bei", "url": "https://personal.ntu.edu.sg/xhbei/" },
-    { "text": ". My research interests lies in Algorithmic Game Theory, Fair Division, and Computational Social Choice. I also share my notes on " },
-    { "text": "Zhihu", "url": "https://www.zhihu.com/people/lr465109493" },
-    { "text": "." }
+    {
+      "text": "I am a PhD student at NTU, fortunate to be advised by "
+    },
+    {
+      "text": "Xiaohui Bei",
+      "url": "https://personal.ntu.edu.sg/xhbei/"
+    },
+    {
+      "text": ". I study mathematical and algorithmic questions in resource allocation and collective decision-making."
+    }
   ],
-  "research_tags": ["Algorithmic Game Theory", "Fair Division", "Computational Social Choice"],
+  "research_tags": [
+    "Algorithmic Game Theory",
+    "Fair Division",
+    "Computational Social Choice"
+  ],
   "social_links": [
-    { "label": "Email", "url": "mailto:luan0020@e.ntu.edu.sg", "icon": "mail" },
-    { "label": "Google Scholar", "url": "https://scholar.google.com/citations?user=0QsUFlsAAAAJ", "icon": "scholar" },
-    { "label": "Zhihu", "url": "https://www.zhihu.com/people/lr465109493", "icon": "zhihu" }
+    {
+      "label": "Email",
+      "url": "mailto:luan0020@e.ntu.edu.sg",
+      "icon": "mail"
+    },
+    {
+      "label": "Google Scholar",
+      "url": "https://scholar.google.com/citations?user=0QsUFlsAAAAJ",
+      "icon": "scholar"
+    },
+    {
+      "label": "Zhihu",
+      "url": "https://www.zhihu.com/people/lr465109493",
+      "icon": "zhihu"
+    }
   ]
 }
