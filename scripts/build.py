@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build a completely static, GitHub Pages-compatible academic homepage.
 
-No pip dependencies. From the repository root:
+The only third-party dependency is Pillow (photo and portrait previews).
+From the repository root:
     python scripts/build.py
     python scripts/build.py --base /my-repo/   # GitHub project Pages
 """
@@ -14,13 +15,22 @@ import re
 import shutil
 import sys
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from bibliography import load_publications, safe_url
 from photography import collect_photos, render_photo_variants
 
 ROOT = Path(__file__).resolve().parent.parent
+ALPHA_NOTE = "Papers marked (α-β) list authors in alphabetical order by surname."
+CATEGORIES = ("Journal", "Conference", "Preprint", "Other")
+CATEGORY_LABELS = {"Journal": "Journals", "Conference": "Conferences", "Preprint": "Preprints", "Other": "Other"}
+NAV = [("Home", "", "home"), ("Publications", "publications/", "publications"),
+       ("Services", "services/", "services"), ("Photography", "photography/", "photography")]
+WEB_IMAGE_TYPES = {".jpg", ".jpeg", ".png", ".webp", ".avif"}
+# "(SODA)", "(EC '26)" or "(SODA 2027)" inside a longer venue or service name.
+ACRONYM_IN_PARENS = re.compile(r"\(\s*([A-Z][A-Za-z0-9&+-]{1,11})(?:[\s'’]+(?:\d{2}|\d{4}))?\s*\)")
+BARE_ACRONYM = re.compile(r"[A-Z][A-Za-z0-9&+-]{1,11}")
 
 
 def h(value) -> str:
@@ -39,46 +49,75 @@ def external_attrs(url: str) -> str:
     return ' target="_blank" rel="noopener noreferrer"' if url.startswith(("http://", "https://")) else ""
 
 
+ICONS = {
+    "mail": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
+    "github": '<path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 0 0-.9-2.6c3-.3 6.2-1.4 6.2-6.8a5.3 5.3 0 0 0-1.4-3.7 4.9 4.9 0 0 0-.1-3.7S17.7 1 16 3a13.6 13.6 0 0 0-8 0C6.3 1 4.2 1.3 4.2 1.3a4.9 4.9 0 0 0-.1 3.7 5.3 5.3 0 0 0-1.4 3.7c0 5.4 3.2 6.5 6.2 6.8A3.4 3.4 0 0 0 8 18.1V22"/>',
+    "scholar": '<path d="m2 9 10-6 10 6-10 6z"/><path d="M6 11.5V17c2 3 10 3 12 0v-5.5M22 9v6"/>',
+    "file": '<path d="M6 2h9l5 5v15H6z"/><path d="M14.5 2v5.5H20M9.5 13h7M9.5 17h7"/>',
+    "arrow": '<path d="M4 12h16m-6-6 6 6-6 6"/>',
+    "external": '<path d="M7 17 17 7M8.5 7H17v8.5"/>',
+    "search": '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+    "camera": '<path d="M3.5 8.5h3.3L8.6 6h6.8l1.8 2.5h3.3v10.5h-17z"/><circle cx="12" cy="13.5" r="3.3"/>',
+    "close": '<path d="M6 6l12 12M18 6 6 18"/>',
+    "prev": '<path d="m15 5-7 7 7 7"/>',
+    "next": '<path d="m9 5 7 7-7 7"/>',
+    "zoom": '<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>',
+}
+
+
 def inline_icon(name: str) -> str:
-    paths = {
-        "mail": '<path d="M3 5h18v14H3z"/><path d="m3 6 9 7 9-7"/>',
-        "github": '<path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 0 0-.9-2.6c3-.3 6.2-1.4 6.2-6.8a5.3 5.3 0 0 0-1.4-3.7 4.9 4.9 0 0 0-.1-3.7S17.7 1 16 3a13.6 13.6 0 0 0-8 0C6.3 1 4.2 1.3 4.2 1.3a4.9 4.9 0 0 0-.1 3.7 5.3 5.3 0 0 0-1.4 3.7c0 5.4 3.2 6.5 6.2 6.8A3.4 3.4 0 0 0 8 18.1V22"/>',
-        "scholar": '<path d="m2 9 10-6 10 6-10 6z"/><path d="M6 12v5c2 3 10 3 12 0v-5M22 10v6"/>',
-        "file": '<path d="M5 2h10l5 5v15H5z"/><path d="M15 2v5h5M9 13h7M9 17h7"/>',
-        "arrow": '<path d="M4 12h16m-6-6 6 6-6 6"/>',
-        "external": '<path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5H5V5h5"/>',
-        "flower": '<path d="M12 21v-8M12 13c-6 0-9-4-8-8 6-1 9 2 9 8M12 12c0-6 3-9 8-9 1 6-2 9-8 10"/>',
-        "book": '<path d="M12 5C9 3 5 3 3 4v16c3-1 7-1 9 1 2-2 6-2 9-1V4c-3-1-7-1-9 1v16"/>',
-    }
     if name == "zhihu":
-        return '<span class="icon-zhihu" aria-hidden="true">知</span>'
-    return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' + paths.get(name, paths["external"]) + '</svg>'
+        return '<span class="icon icon-zhihu" aria-hidden="true">知</span>'
+    return ('<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" '
+            'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+            + ICONS.get(name, ICONS["external"]) + '</svg>')
 
 
 def nav_header(profile: dict, base: str, active: str) -> str:
-    links = [("Home", "", "home"), ("Publications", "publications/", "publications"),
-             ("Services", "services/", "services"), ("Photography", "photography/", "photography")]
-    nav = "".join(
-        f'<a href="{h(base + path)}" class="nav-link {"is-active" if key == active else ""}"'
-        f'{" aria-current=\"page\"" if key == active else ""}>{h(label)}</a>'
-        for label, path, key in links
-    )
+    items = []
+    for label, path, key in NAV:
+        state = ' class="nav-link is-active" aria-current="page"' if key == active else ' class="nav-link"'
+        items.append(f'<a href="{h(base + path)}"{state}>{h(label)}</a>')
     return f'''<header class="site-header">
       <div class="container header-inner">
-        <a class="brand" href="{h(base)}" aria-label="{h(profile['name_short'])}, home">
-          <span class="brand-flower">{inline_icon('flower')}</span>
-          <span>{h(profile['name_short'])}</span>
-        </a>
-        <nav class="nav" aria-label="Main navigation">{nav}</nav>
-        <a class="nav-hello" href="mailto:{h(profile['email'])}" aria-label="Contact by email">Contact <span aria-hidden="true">↗</span></a>
+        <a class="brand" href="{h(base)}" aria-label="{h(profile['name_short'])}, home">{h(profile['name_short'])}</a>
+        <nav class="nav" aria-label="Main navigation">{"".join(items)}</nav>
       </div>
     </header>'''
 
 
+def cv_url(profile: dict, base: str) -> str:
+    """A CV may be a file under public/ (e.g. assets/cv.pdf) or an https:// link."""
+    cv = str(profile.get("cv") or "").strip()
+    if not cv:
+        return ""
+    if safe_url(cv):
+        return safe_url(cv)
+    local = cv.lstrip("/")
+    return base + local if (ROOT / "public" / local).is_file() else ""
+
+
+def profile_links(profile: dict, base: str) -> list[dict]:
+    links = []
+    for link in profile.get("social_links", []):
+        url = safe_url(link.get("url", ""))
+        label = str(link.get("label", "")).strip()
+        if url and label:
+            links.append({"label": label, "url": url, "icon": link.get("icon", "external")})
+    cv = cv_url(profile, base)
+    if cv:
+        links.append({"label": "CV", "url": cv, "icon": "file"})
+    return links
+
+
 def page_footer(profile: dict, base: str) -> str:
+    links = "".join(f'<a href="{h(link["url"])}"{external_attrs(link["url"])}>{h(link["label"])}</a>'
+                    for link in profile_links(profile, base))
+    nav = f'<nav class="footer-links" aria-label="Contact and profiles">{links}</nav>' if links else ""
     return f'''<footer class="site-footer"><div class="container footer-inner">
-      <p><span class="footer-copy">© {datetime.now().year} {h(profile['name'])}</span></p>
-      <a href="#top">Back to top ↑</a>
+      <p class="footer-copy">© {datetime.now().year} {h(profile['name'])}</p>
+      {nav}
+      <a class="footer-top" href="#top">Back to top <span aria-hidden="true">↑</span></a>
     </div></footer>'''
 
 
@@ -91,120 +130,168 @@ def bio_html(profile: dict) -> str:
     return "".join(parts)
 
 
-def socials_html(profile: dict, base: str) -> str:
-    links = profile.get("social_links", [])[:]
-    cv = profile.get("cv", "")
-    if cv:
-        if (ROOT / "public" / cv).is_file():
-            links.append({"label": "CV", "url": base + cv, "icon": "file", "local": True})
-        else:
-            print(f"[warning] CV was set but file not found: public/{cv}", file=sys.stderr)
-    elements = []
-    for link in links:
-        url = (base + link["url"].lstrip("/")) if link.get("local") and not link["url"].startswith(base) else link.get("url", "")
-        if link.get("local"):
-            url = base + cv.lstrip("/")
-        if not link.get("local"):
-            url = safe_url(url)
-        if not url:
-            continue
-        elements.append(f'<a class="social-link" href="{h(url)}"{external_attrs(url)}>{inline_icon(link.get("icon", "external"))}<span>{h(link["label"])}</span></a>')
-    return "".join(elements)
+def venue_abbr(pub: dict) -> str:
+    """Short venue label for the badge: an explicit BibTeX abbr, arXiv, or an acronym found in the venue."""
+    explicit = str(pub.get("abbr") or "").strip()
+    if explicit:
+        return explicit
+    if pub.get("category") == "Preprint" and pub.get("arxiv_id"):
+        return "arXiv"
+    venue = str(pub.get("venue") or "")
+    match = ACRONYM_IN_PARENS.search(venue)
+    if match:
+        return match.group(1)
+    bare = re.sub(r"[\s'’]*(?:19|20)\d{2}$", "", venue).strip()
+    if BARE_ACRONYM.fullmatch(bare) and sum(char.isupper() for char in bare) >= 2:
+        return bare
+    return pub.get("category") or "Paper"
 
 
-def paper_links(links: list[dict]) -> str:
-    if not links:
-        return ""
-    return '<div class="paper-links">' + "".join(
-        f'<a href="{href(link["url"])}"{external_attrs(link["url"])}>{h(link["label"])} <span aria-hidden="true">↗</span></a>'
-        for link in links if safe_url(link.get("url", ""))
-    ) + '</div>'
+def short_name(name: str) -> str:
+    match = ACRONYM_IN_PARENS.search(name)
+    return match.group(1) if match else name
 
 
-def paper_card(pub: dict, full: bool = False) -> str:
+def paper_entry(pub: dict, self_name: str, full: bool = False) -> str:
     category = pub["category"]
-    first_link = next((safe_url(l["url"]) for l in pub["links"] if safe_url(l.get("url", ""))), "")
-    title_content = f'<a href="{h(first_link)}"{external_attrs(first_link)}>{h(pub["title"])}</a>' if first_link else h(pub["title"])
-    ab = f'<details class="paper-abstract"><summary>Abstract</summary><p>{h(pub["abstract"])}</p></details>' if full and pub["abstract"] else ""
-    hl = f'<span class="tag tag-highlight">{h(pub["highlight"])}</span>' if pub.get("highlight") else ""
-    author_parts = [f'<strong class="author-self">{h(name)}</strong>' if name == "Rong Luan" else h(name)
-                    for name in pub["authors"].split(", ")]
-    authors = ", ".join(author_parts)
+    links = [link for link in pub["links"] if safe_url(link.get("url", ""))]
+    first_link = safe_url(links[0]["url"]) if links else ""
+    title = (f'<a href="{h(first_link)}"{external_attrs(first_link)}>{h(pub["title"])}</a>'
+             if first_link else h(pub["title"]))
+    authors = ", ".join(f'<strong class="author-self">{h(name)}</strong>' if name == self_name else h(name)
+                        for name in pub["authors"].split(", ") if name)
     if pub.get("alphabetical_authors"):
         authors += ' <span class="author-order" title="Authors listed alphabetically by surname">(α-β)</span>'
-    status = f' <span class="paper-status">· {h(pub["status"])}</span>' if pub.get("status") else ""
-    searchable = " ".join(str(pub.get(s, "")) for s in ("title", "authors", "venue", "year", "category", "status")).lower()
-    return f'''<article class="paper-card" data-category="{h(category)}" data-search="{h(searchable)}">
-      <div class="paper-card__top"><span class="paper-date">{h(pub['date_label'])}</span><span class="tag tag-{h(category.lower())}">{h(category)}</span></div>
-      <h3 class="paper-title">{title_content}</h3>
-      <p class="paper-authors">{authors}</p>
-      <p class="paper-venue">{h(pub['venue'])}{status}</p>
-      {f'<div class="paper-highlights">{hl}</div>' if hl else ''}
-      {ab}
-      {paper_links(pub['links'])}
+    venue = h(pub["venue"])
+    year = str(pub.get("year") or "")
+    if year and year not in pub["venue"]:
+        venue += f' <span class="paper-date">· {h(pub["date_label"])}</span>'
+    if pub.get("status"):
+        venue += f' <span class="paper-status">· {h(pub["status"])}</span>'
+    highlight = f'<p class="paper-highlight">{h(pub["highlight"])}</p>' if pub.get("highlight") else ""
+    abstract = (f'<details class="paper-abstract"><summary>Abstract</summary><p>{h(pub["abstract"])}</p></details>'
+                if full and pub.get("abstract") else "")
+    buttons = "".join(f'<a class="paper-link" href="{href(link["url"])}"{external_attrs(link["url"])}>{h(link["label"])}</a>'
+                      for link in links)
+    abbr = venue_abbr(pub)
+    searchable = " ".join(str(pub.get(key, "")) for key in ("title", "authors", "venue", "year", "category", "status"))
+    return f'''<article class="paper" data-category="{h(category)}" data-search="{h((searchable + " " + abbr).lower())}">
+      <span class="paper-badge paper-badge--{h(category.lower())}" aria-hidden="true">{h(abbr)}</span>
+      <div class="paper-body">
+        <h3 class="paper-title">{title}</h3>
+        {f'<p class="paper-authors">{authors}</p>' if authors else ''}
+        <p class="paper-venue">{venue}</p>
+        {highlight}{abstract}{f'<div class="paper-links">{buttons}</div>' if buttons else ''}
+      </div>
     </article>'''
 
 
-def home_page(profile: dict, pubs: list[dict], base: str) -> str:
-    featured = [p for p in pubs if p["featured"]]
-    if len(featured) < 3:
-        featured.extend([p for p in pubs if p not in featured])
-    featured = sorted(featured, key=lambda p: p["sort_key"], reverse=True)[:3]
-    cards = "".join(paper_card(pub) for pub in featured)
-    tags = ", ".join(h(tag) for tag in profile.get("research_tags", []))
-    avatar = base + profile.get("avatar", "assets/avatar-placeholder.svg").lstrip("/")
-    return f'''<section class="hero container" aria-labelledby="hero-title">
-      <div class="hero-scene" aria-hidden="true"><img src="{h(base)}assets/window-watercolor.webp" alt="" fetchpriority="high" />
-        <div class="hero-curtain"></div><div class="hero-glow"></div>
+def home_papers(pubs: list[dict], limit: int = 3) -> list[dict]:
+    """Newest featured papers first; top up with the newest other papers."""
+    chosen = [p for p in pubs if p["featured"]][:limit]
+    chosen += [p for p in pubs if p not in chosen][:limit - len(chosen)]
+    return sorted(chosen, key=lambda p: p["sort_key"], reverse=True)
+
+
+def service_summary(services: dict, base: str) -> str:
+    rows = []
+    for key, label in (("peer_review", "Peer Review"), ("student_volunteers", "Student Volunteer")):
+        entries = []
+        for item in services.get(key) or []:
+            text = h(" ".join(part for part in (short_name(str(item.get("name", ""))), str(item.get("years", ""))) if part))
+            url = safe_url(item.get("url", ""))
+            entries.append(f'<a href="{h(url)}"{external_attrs(url)}>{text}</a>' if url else text)
+        if entries:
+            rows.append(f'<div class="service-row"><dt>{h(label)}</dt><dd>{", ".join(entries)}</dd></div>')
+    if not rows:
+        return ""
+    return f'''<section class="section container" aria-labelledby="service-title">
+      <div class="section-head">
+        <h2 id="service-title">Academic service</h2>
+        <a class="more-link" href="{h(base)}services/">Details {inline_icon('arrow')}</a>
       </div>
-      <div class="hero-content">
-        <div class="hero-personal">
-          <img class="portrait" src="{h(avatar)}" alt="Portrait of {h(profile['name'])}" width="112" height="112" />
-          <h1 id="hero-title">{h(profile['name'])}</h1>
-          <p class="hero-role">{h(profile.get('role', 'Researcher'))}</p>
-          <p class="hero-school">{h(profile.get('department', ''))}<span class="bullet"> · </span>{h(profile.get('affiliation', ''))}</p>
-          <p class="hero-bio">{bio_html(profile)}</p>
-          <p class="research-interests"><strong>Research interests:</strong> {tags}.</p>
-          <div class="socials">{socials_html(profile, base)}</div>
-        </div>
-      </div>
-    </section>
-    <section class="section container section-papers" aria-labelledby="featured-title">
-      <div class="section-heading"><div>
-        <h2 id="featured-title">Recent publications</h2>
-        <p>Papers marked (α-β) list authors in alphabetical order by surname.</p>
-      </div><a class="more-link" href="{h(base)}publications/">All publications {inline_icon('arrow')}</a></div>
-      {f'<div class="paper-list">{cards}</div>' if cards else '<p class="empty-state">Add a .bib or .ris file in data/publications/ to show papers here.</p>'}
-    </section>
-    <section class="container home-hobby" aria-label="Outside research">
-      <p>Outside research, I enjoy <a href="{h(base)}photography/">photography</a>.</p>
+      <dl class="service-summary">{"".join(rows)}</dl>
     </section>'''
 
 
-def subpage_banner(kicker: str, title: str, intro: str, mark: str = "✳") -> str:
-    return f'''<section class="subpage-banner"><div class="container subpage-banner__inner">
-      <div class="subpage-banner__copy">{f'<p class="section-kicker">{h(kicker)}</p>' if kicker else ""}
-      <h1>{h(title)} <span aria-hidden="true">{h(mark)}</span></h1><p>{h(intro)}</p></div>
+def home_page(profile: dict, pubs: list[dict], base: str, services: dict | None = None) -> str:
+    papers = home_papers(pubs)
+    entries = "".join(paper_entry(pub, profile["name"]) for pub in papers)
+    heading = "Publications" if len(papers) == len(pubs) else "Selected publications"
+    note = f'<p class="section-note">{h(ALPHA_NOTE)}</p>' if any(p["alphabetical_authors"] for p in papers) else ""
+    avatar = base + str(profile.get("avatar") or "assets/avatar-placeholder.svg").lstrip("/")
+    affiliation = "".join(f"<span>{h(part)}</span>" for part in (profile.get("department"), profile.get("affiliation")) if part)
+    tags = "".join(f"<li>{h(tag)}</li>" for tag in profile.get("research_tags", []))
+    interests = (f'<div class="intro-interests"><h2 class="intro-label">Research interests</h2>'
+                 f'<ul class="interest-list" role="list">{tags}</ul></div>') if tags else ""
+    buttons = "".join(f'<li><a class="button" href="{h(link["url"])}"{external_attrs(link["url"])}>'
+                      f'{inline_icon(link["icon"])}<span>{h(link["label"])}</span></a></li>'
+                      for link in profile_links(profile, base))
+    return f'''<section class="intro" aria-labelledby="intro-title">
+      <div class="intro-scene" aria-hidden="true"><img src="{h(base)}assets/window-watercolor.webp" alt="" fetchpriority="high" /></div>
+      <div class="intro-copy">
+        <div class="intro-id">
+          <img class="portrait" src="{h(avatar)}" alt="Portrait of {h(profile['name'])}" width="128" height="128" />
+          <div class="intro-name">
+            <h1 id="intro-title">{h(profile['name'])}</h1>
+            <p class="intro-role">{h(profile.get('role') or 'Researcher')}</p>
+            {f'<p class="intro-affiliation">{affiliation}</p>' if affiliation else ''}
+          </div>
+        </div>
+        <p class="intro-bio">{bio_html(profile)}</p>
+        {interests}
+        {f'<ul class="intro-links" role="list">{buttons}</ul>' if buttons else ''}
+      </div>
+    </section>
+    <section class="section container" aria-labelledby="papers-title">
+      <div class="section-head">
+        <h2 id="papers-title">{heading}</h2>
+        <a class="more-link" href="{h(base)}publications/">All publications {inline_icon('arrow')}</a>
+      </div>
+      {note}
+      {f'<div class="paper-list">{entries}</div>' if entries else '<p class="empty-state">Add a .bib or .ris file in data/publications/ to show papers here.</p>'}
+    </section>
+    {service_summary(services, base) if services else ''}
+    <section class="container home-aside" aria-label="Outside research">
+      <p>{inline_icon('camera')}<span>Outside research, I enjoy <a href="{h(base)}photography/">photography</a>.</span></p>
+    </section>'''
+
+
+def page_head(title: str, intro: str = "", kicker: str = "", action: str = "", title_id: str = "page-title") -> str:
+    kicker_html = f'<p class="page-kicker">{h(kicker)}</p>' if kicker else ""
+    intro_html = f'<p class="page-intro">{h(intro)}</p>' if intro else ""
+    return f'''<section class="page-head" aria-labelledby="{h(title_id)}"><div class="container page-head__inner">
+      <div class="page-head__copy">{kicker_html}<h1 id="{h(title_id)}">{h(title)}</h1>{intro_html}</div>
+      {action}
     </div></section>'''
 
 
-def publications_page(pubs: list[dict]) -> str:
-    intro = "Papers marked (α-β) list authors in alphabetical order by surname."
-    counts = {cat: sum(1 for p in pubs if p["category"] == cat) for cat in ("Journal", "Conference", "Preprint", "Other")}
-    filters = [("All", "all"), ("Journals", "Journal"), ("Conferences", "Conference"), ("Preprints", "Preprint")]
-    if counts["Other"]:
-        filters.append(("Other", "Other"))
-    controls = "".join(
-        f'<button class="filter-chip {"is-selected" if key == "all" else ""}" type="button" data-filter="{h(key)}" aria-pressed="{str(key == "all").lower()}">{h(label)}<span>{len(pubs) if key == "all" else counts[key]}</span></button>'
-        for label, key in filters
+def publications_page(pubs: list[dict], profile: dict | None = None) -> str:
+    profile = profile or get_json("profile.json")
+    intro = ALPHA_NOTE if any(p["alphabetical_authors"] for p in pubs) else ""
+    scholar = next((safe_url(link.get("url", "")) for link in profile.get("social_links", [])
+                    if link.get("icon") == "scholar" and safe_url(link.get("url", ""))), "")
+    action = (f'<a class="more-link" href="{h(scholar)}"{external_attrs(scholar)}>Google Scholar {inline_icon("external")}</a>'
+              if scholar else "")
+    head = page_head("Publications", intro, action=action)
+    if not pubs:
+        return head + '<section class="container content-section"><p class="empty-state">Add a .bib or .ris file in data/publications/ to show papers here.</p></section>'
+    counts = {cat: sum(1 for p in pubs if p["category"] == cat) for cat in CATEGORIES}
+    filters = [("All", "all", len(pubs))] + [(CATEGORY_LABELS[cat], cat, counts[cat]) for cat in CATEGORIES if counts[cat]]
+    chips = "".join(
+        f'<button class="filter-chip{" is-selected" if key == "all" else ""}" type="button" data-filter="{h(key)}" '
+        f'aria-pressed="{str(key == "all").lower()}">{h(label)}<span>{count}</span></button>'
+        for label, key, count in filters
     )
-    papers = "".join(paper_card(pub, full=True) for pub in pubs)
-    return subpage_banner("", "Publications", intro, "") + f'''
+    # One category only? Then "All" is the only meaningful filter: skip the chips.
+    chip_group = f'<div class="filter-chips" role="group" aria-label="Publication type">{chips}</div>' if len(filters) > 2 else ""
+    papers = "".join(paper_entry(pub, profile["name"], full=True) for pub in pubs)
+    return head + f'''
       <section class="container content-section" aria-labelledby="browse-title">
         <h2 id="browse-title" class="sr-only">Browse publications</h2>
-        <div class="paper-toolbar" id="publication-toolbar"><div class="filter-chips" role="group" aria-label="Publication type">{controls}</div>
-          <label class="paper-search"><span class="sr-only">Search publications</span><span aria-hidden="true">⌕</span>
-           <input id="paper-search" type="search" placeholder="Search title, author, venue…" autocomplete="off" /></label>
+        <div class="paper-toolbar" id="publication-toolbar">{chip_group}
+          <label class="paper-search"><span class="sr-only">Search publications</span>{inline_icon('search')}
+            <input id="paper-search" type="search" placeholder="Search title, author, venue…" autocomplete="off" /></label>
         </div>
         <p id="results-counter" class="results-counter" aria-live="polite">Showing {len(pubs)} of {len(pubs)} entries</p>
         <div class="paper-list" id="publication-list">{papers}</div>
@@ -217,27 +304,26 @@ def service_group(label: str, items: list[dict], marker: str) -> str:
     for entry in items:
         name = h(entry.get("name", ""))
         link = safe_url(entry.get("url", ""))
-        title = f'<a href="{href(link)}"{external_attrs(link)}>{name} ↗</a>' if link else name
-        rows.append(f'''<li class="service-item"><div class="service-dot" aria-hidden="true">✳</div>
-          <div><h3>{title}</h3><p>{h(entry.get('area', ''))}</p></div>
-          <span class="service-years">{h(entry.get('years', ''))}</span></li>''')
+        title = f'<a href="{href(link)}"{external_attrs(link)}>{name}{inline_icon("external")}</a>' if link else name
+        area = f'<p class="service-area">{h(entry["area"])}</p>' if entry.get("area") else ""
+        rows.append(f'''<li class="service-item"><span class="service-years">{h(entry.get('years', ''))}</span>
+          <div class="service-text"><h3>{title}</h3>{area}</div></li>''')
     if not rows:
         rows.append('<li class="service-item service-empty">Add entries to data/services.json to begin.</li>')
-    return f'''<section class="service-panel" aria-labelledby="{marker}-title">
-      <div class="service-panel__header"><div class="service-emblem" aria-hidden="true">{marker}</div>
-      <div><p class="section-kicker">ACADEMIC SERVICE</p><h2 id="{marker}-title">{h(label)}</h2></div></div>
+    return f'''<section class="service-group" aria-labelledby="{marker}-title">
+      <h2 id="{marker}-title">{h(label)}</h2>
       <ul class="service-list">{''.join(rows)}</ul></section>'''
 
 
 def services_page(services: dict) -> str:
-    banner = subpage_banner("", "Academic service", services.get("intro", ""), "")
-    panels = []
+    groups = []
     if services.get("peer_review"):
-        panels.append(service_group("Peer Review", services["peer_review"], "R"))
+        groups.append(service_group("Peer Review", services["peer_review"], "R"))
     if services.get("student_volunteers"):
-        panels.append(service_group("Student Volunteer", services["student_volunteers"], "V"))
-    content = "".join(panels) if panels else '<p class="empty-state">No academic service entries to display yet.</p>'
-    return banner + f'<div class="container content-section"><div class="service-layout service-layout--stacked">{content}</div></div>'
+        groups.append(service_group("Student Volunteer", services["student_volunteers"], "V"))
+    content = "".join(groups) if groups else '<p class="empty-state">No academic service entries to display yet.</p>'
+    return (page_head("Academic service", services.get("intro", ""))
+            + f'<div class="container content-section"><div class="service-layout service-layout--stacked">{content}</div></div>')
 
 
 def photography_page(settings: dict, photos: list[dict], base: str) -> str:
@@ -254,48 +340,64 @@ def photography_page(settings: dict, photos: list[dict], base: str) -> str:
             <span class="photo-frame" style="aspect-ratio: {photo['width']} / {photo['height']}">
               <img src="{h(thumbnail)}" width="{photo['width']}" height="{photo['height']}"
                    alt="{h(photo['alt'])}" loading="lazy" decoding="async" />
-              <span class="photo-zoom" aria-hidden="true">↗</span>
+              <span class="photo-zoom" aria-hidden="true">{inline_icon('zoom')}</span>
             </span>
           </a>
         </article>''')
     gallery_or_empty = (
         '<div class="photo-gallery" id="photo-gallery">' + ''.join(cards) + '</div>'
-        if photos else '<div class="photo-empty"><span aria-hidden="true">☁</span><h3>The gallery is waiting for its first photograph.</h3>'
+        if photos else '<div class="photo-empty"><h3>The gallery is waiting for its first photograph.</h3>'
                        '<p>Add a JPG, PNG, WebP, or AVIF image to <code>public/photos/</code> and rebuild the site.</p></div>'
     )
-    return f'''<section class="photo-hero" aria-labelledby="photo-page-title">
-      <div class="container photo-hero__inner">
-        <div class="photo-hero__copy">
-          <p class="section-kicker">{h(settings.get('eyebrow', 'say cheese, kaccha!'))}</p>
-          <h1 id="photo-page-title">{h(settings.get('title', 'Photography'))}<span aria-hidden="true"> ✳</span></h1>
-          <p>{h(settings.get('intro', 'just some random snapshots as I travel around.'))}</p>
-          <span class="photo-hero__signature" aria-hidden="true">light & little moments&nbsp; ↗</span>
-        </div>
-      </div>
-    </section>
+    quote = settings.get('ending_quote', '')
+    count = f"{len(photos)} photograph{'s' if len(photos) != 1 else ''}"
+    head = page_head(settings.get('title', 'Photography'), settings.get('intro', 'just some random snapshots as I travel around.'),
+                     kicker=settings.get('eyebrow', 'say cheese, kaccha!'), title_id="photo-page-title")
+    return head + f'''
     <section class="container photography-content" aria-labelledby="photo-gallery-heading">
-      <div class="photography-heading"><div>
-        <h2 id="photo-gallery-heading">{h(settings.get('gallery_title', 'Through my lens'))}</h2>
+      <div class="gallery-head">
+        <div><h2 id="photo-gallery-heading">{h(settings.get('gallery_title', 'Through my lens'))}</h2>
         <p>{h(settings.get('gallery_note', 'capturing the moments.'))}</p></div>
-        <span class="photography-heading__mark" aria-hidden="true">☼ &nbsp; ☁ &nbsp; ✿</span>
-      </div>
-      <div class="photo-toolbar">
-        <p class="photo-counter" aria-live="polite">{len(photos)} photograph{'s' if len(photos) != 1 else ''}</p>
+        <p class="photo-counter" aria-live="polite">{count}</p>
       </div>
       {gallery_or_empty}
-      <div class="photo-endnote"><span aria-hidden="true">✿</span><p>{h(settings.get('ending_quote', 'The little things are worth remembering.'))}</p></div>
+      {f'<p class="photo-endnote">{h(quote)}</p>' if quote else ''}
     </section>
     <dialog class="photo-lightbox" id="photo-lightbox" aria-label="Photograph viewer">
       <div class="lightbox-panel">
-        <button class="lightbox-close" type="button" aria-label="Close photo">×</button>
-        <button class="lightbox-arrow lightbox-prev" type="button" aria-label="Previous photograph">←</button>
+        <button class="lightbox-close" type="button" aria-label="Close photo">{inline_icon('close')}</button>
+        <button class="lightbox-arrow lightbox-prev" type="button" aria-label="Previous photograph">{inline_icon('prev')}</button>
         <figure class="lightbox-figure"><img id="lightbox-image" alt="" />
           <figcaption><span><strong id="lightbox-title"></strong><span id="lightbox-details"></span></span>
-          <span id="lightbox-position"></span><a id="lightbox-original" href="#" target="_blank" rel="noopener noreferrer">Original ↗</a></figcaption>
+          <span id="lightbox-position"></span><a id="lightbox-original" href="#" target="_blank" rel="noopener noreferrer">Original {inline_icon('external')}</a></figcaption>
         </figure>
-        <button class="lightbox-arrow lightbox-next" type="button" aria-label="Next photograph">→</button>
+        <button class="lightbox-arrow lightbox-next" type="button" aria-label="Next photograph">{inline_icon('next')}</button>
       </div>
     </dialog>'''
+
+
+def render_avatar(profile: dict, output: Path) -> str:
+    """Make a light WebP copy of a raster portrait; the original stays in public/."""
+    avatar = str(profile.get("avatar") or "assets/avatar-placeholder.svg").lstrip("/")
+    source = ROOT / "public" / avatar
+    if source.suffix.lower() not in WEB_IMAGE_TYPES or not source.is_file():
+        return avatar
+    from PIL import Image, ImageOps
+    relative = f"assets/avatar-{sha256(source.read_bytes()).hexdigest()[:16]}.webp"
+    with Image.open(source) as raw:
+        image = ImageOps.exif_transpose(raw)
+        has_alpha = "A" in image.getbands() or "transparency" in image.info
+        image = image.convert("RGBA" if has_alpha else "RGB")
+        image.thumbnail((480, 480), Image.Resampling.LANCZOS)
+        image.save(output / relative, "WEBP", quality=84, method=4)
+    return relative
+
+
+def asset_version() -> str:
+    digest = sha256()
+    for name in ("site.css", "site.js"):
+        digest.update((ROOT / "public" / "assets" / name).read_bytes())
+    return digest.hexdigest()[:10]
 
 
 def build(base: str, output: Path) -> None:
@@ -308,21 +410,26 @@ def build(base: str, output: Path) -> None:
         shutil.rmtree(output)
     shutil.copytree(ROOT / "public", output)
     photos = render_photo_variants(ROOT / "public" / "photos", output / "assets", photos)
+    profile = {**profile, "avatar": render_avatar(profile, output)}
+    if str(profile.get("cv") or "").strip() and not cv_url(profile, base):
+        print(f"[warning] CV was set but file not found: public/{profile['cv']}", file=sys.stderr)
     template = (ROOT / "templates" / "layout.html").read_text(encoding="utf-8")
     site_url = str(profile.get("site_url", "")).strip().rstrip("/")
+    version = asset_version()
 
     pages = [
-        ("", "home", "Home", home_page(profile, publications, base)),
-        ("publications/", "publications", "Publications", publications_page(publications)),
+        ("", "home", "", home_page(profile, publications, base, services)),
+        ("publications/", "publications", "Publications", publications_page(publications, profile)),
         ("services/", "services", "Services", services_page(services)),
         ("photography/", "photography", "Photography", photography_page(photography, photos, base)),
     ]
     for path, active, title, content in pages:
         canonical = f'<link rel="canonical" href="{h(site_url + "/" + path)}" />' if site_url else ""
         replacements = {
-            "{{PAGE_TITLE}}": h(f"{title} | {profile['name']}"),
+            "{{PAGE_TITLE}}": h(f"{title} | {profile['name']}" if title else profile["name"]),
             "{{META_DESCRIPTION}}": h(profile.get("site_description", "")),
             "{{BASE}}": h(base),
+            "{{ASSET_VERSION}}": version,
             "{{CANONICAL}}": canonical,
             "{{HEADER}}": nav_header(profile, base, active),
             "{{CONTENT}}": content,

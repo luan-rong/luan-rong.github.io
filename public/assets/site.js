@@ -3,7 +3,7 @@
   // Academic publication search and category filters.
   const list = document.querySelector('#publication-list');
   if (list) {
-    const cards = [...list.querySelectorAll('.paper-card')];
+    const cards = [...list.querySelectorAll('.paper')];
     const chips = [...document.querySelectorAll('[data-filter]')];
     const search = document.querySelector('#paper-search');
     const counter = document.querySelector('#results-counter');

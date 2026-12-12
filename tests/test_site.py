@@ -1,5 +1,6 @@
 """Run with python -m unittest discover -s tests -v"""
 import json
+import re
 import shutil
 import sys
 import unittest
@@ -109,7 +110,17 @@ class BuildTests(unittest.TestCase):
             build('/some-repository/', path)
             main = (path / 'index.html').read_text()
             sub = (path / 'publications/index.html').read_text()
-            self.assertIn('href="/some-repository/assets/site.css"', main)
+            self.assertIn('href="/some-repository/assets/site.css?v=', main)
+            self.assertIn('src="/some-repository/assets/site.js?v=', main)
+            self.assertIn('<title>Rong Luan</title>', main)
+            for page in ('index.html', 'publications/index.html', 'services/index.html', 'photography/index.html'):
+                self.assertEqual((path / page).read_text(encoding='utf-8').count('<h1'), 1, page)
+            self.assertIn('src="/some-repository/assets/window-watercolor.webp"', main)
+            avatar = re.search(r'class="portrait" src="/some-repository/(assets/avatar-[0-9a-f]+\.webp)"', main)
+            self.assertIsNotNone(avatar)
+            with Image.open(path / avatar.group(1)) as portrait:
+                self.assertLessEqual(max(portrait.size), 480)
+            self.assertIn('href="/some-repository/assets/fonts/source-serif-4-latin.woff2"', main)
             self.assertIn('href="/some-repository/publications/"', main)
             self.assertIn('href="/some-repository/"', sub)
             self.assertIn('id="publication-list"', sub)
@@ -182,6 +193,60 @@ class BuildTests(unittest.TestCase):
         finally:
             if path.exists():
                 shutil.rmtree(path)
+
+
+class DesignTests(unittest.TestCase):
+    def test_venue_badge_abbreviations(self):
+        from build import short_name, venue_abbr
+        self.assertEqual(venue_abbr({'venue': 'AAAI 2027', 'category': 'Conference'}), 'AAAI')
+        self.assertEqual(venue_abbr({'venue': 'arXiv preprint', 'category': 'Preprint', 'arxiv_id': '2609.10493'}), 'arXiv')
+        self.assertEqual(venue_abbr({'venue': 'ACM-SIAM Symposium on Discrete Algorithms (SODA)', 'category': 'Conference'}), 'SODA')
+        self.assertEqual(venue_abbr({'venue': "Proceedings of the 27th ACM Conference on Economics and Computation (EC '26)",
+                                     'category': 'Conference'}), 'EC')
+        self.assertEqual(venue_abbr({'venue': 'Mathematical Programming', 'category': 'Journal'}), 'Journal')
+        self.assertEqual(venue_abbr({'venue': 'Games and Economic Behavior', 'category': 'Journal', 'abbr': 'GEB'}), 'GEB')
+        self.assertEqual(short_name('ACM-SIAM Symposium on Discrete Algorithms (SODA)'), 'SODA')
+        self.assertEqual(short_name('APORS Youth Forum'), 'APORS Youth Forum')
+        entry = normalize_entry(parse_bibtex('@article{g, title={T}, author={A, B}, journal={Games and Economic Behavior}, year={2026}, abbr={GEB}}')[0])
+        self.assertEqual(entry['abbr'], 'GEB')
+
+    def test_home_prefers_newest_featured_papers(self):
+        from build import home_papers
+        pubs = [{'title': f'P{i}', 'sort_key': f'2026-{12 - i:02d}-00', 'featured': i in (3, 4)} for i in range(6)]
+        self.assertEqual([p['title'] for p in home_papers(pubs)], ['P0', 'P3', 'P4'])
+        self.assertEqual([p['title'] for p in home_papers(pubs[:2])], ['P0', 'P1'])
+
+    def test_home_puts_research_first(self):
+        from build import home_page
+        profile = json.loads((ROOT / 'data/profile.json').read_text(encoding='utf-8'))
+        services = json.loads((ROOT / 'data/services.json').read_text(encoding='utf-8'))
+        markup = home_page(profile, load_publications(ROOT / 'data/publications'), '/', services)
+        self.assertIn('class="intro-scene" aria-hidden="true"><img src="/assets/window-watercolor.webp"', markup)
+        self.assertIn('<span>School of Physical and Mathematical Sciences</span><span>Nanyang Technological University</span>', markup)
+        for tag in profile['research_tags']:
+            self.assertIn(f'<li>{tag}</li>', markup)
+        self.assertIn('paper-badge--conference" aria-hidden="true">AAAI</span>', markup)
+        self.assertIn('paper-badge--preprint" aria-hidden="true">arXiv</span>', markup)
+        self.assertIn('arXiv preprint <span class="paper-date">· Sep 2026</span>', markup)
+        self.assertIn('<dt>Peer Review</dt><dd><a href="https://www.siam.org/conferences-events/siam-conferences/soda27/"', markup)
+        self.assertIn('>SODA 2027</a>', markup)
+        self.assertIn('<dt>Student Volunteer</dt><dd>COCOON 2026, APORS Youth Forum 2026</dd>', markup)
+        self.assertIn('href="/photography/">photography</a>', markup)
+        self.assertLess(markup.index('id="papers-title"'), markup.index('id="service-title"'))
+
+    def test_self_hosted_fonts_resolve(self):
+        css = (ROOT / 'public/assets/site.css').read_text(encoding='utf-8')
+        font_urls = re.findall(r"url\('([^']+)'\)", css)
+        self.assertGreaterEqual(len(font_urls), 9)
+        for url in font_urls:
+            self.assertTrue((ROOT / 'public/assets' / url).is_file(), url)
+        self.assertNotIn('-webkit-font-smoothing', css)
+        self.assertNotRegex(css, r'@import|https?://')
+        for license_file in ('OFL-SourceSerif4.txt', 'OFL-Inter.txt'):
+            self.assertIn('SIL Open Font License', (ROOT / 'public/assets/fonts' / license_file).read_text(encoding='utf-8'))
+        layout = (ROOT / 'templates/layout.html').read_text(encoding='utf-8')
+        for preload in re.findall(r'href="\{\{BASE\}\}assets/(fonts/[^"]+)" as="font"', layout):
+            self.assertIn(f"url('{preload}')", css)
 
 
 class PhotographyTests(unittest.TestCase):

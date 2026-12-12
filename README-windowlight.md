@@ -1,6 +1,6 @@
 # Windowlight Academic ☀︎
 
-一个温柔的、带水彩窗边场景的 **GitHub Pages 个人学术主页**：主页、论文、Peer Review、个人摄影集。代码可直接运行；没有 Node/npm、数据库或后端。构建摄影集预览图时需要 Python Pillow（GitHub Actions 会自动安装）。
+一个温柔的、带水彩窗边场景的 **GitHub Pages 个人学术主页**：主页、论文、学术服务（Services）、个人摄影集。代码可直接运行；没有 Node/npm、数据库或后端。构建摄影集预览图时需要 Python Pillow（GitHub Actions 会自动安装）。
 
 > **重要**：本仓库提供的是一份演示站点。`Your Name`、教授姓名、大学、论文、审稿会议/期刊等均为 **占位示例，并非真实履历**。发布前请换成自己的资料，并删除示例论文。
 
@@ -31,7 +31,9 @@ python -m http.server 8000 --directory dist
 | 学术服务 | `data/services.json` | `peer_review` 与 `student_volunteers` 分开 |
 | 摄影作品 | `public/photos/` | 直接添加 JPG / PNG / WebP / AVIF，自动出现在相册中 |
 | 摄影作品标题、拍摄日期、地点、相册分类 | `data/photography.json` | 可选。不填写也能展示，只是默认从文件名生成标题 |
-| 窗边水彩背景 | `public/assets/window-watercolor.webp` | 替换同名图片即可；推荐宽图、WebP 格式 |
+| 窗边水彩背景 | `public/assets/window-watercolor.webp` | 替换同名图片即可；推荐宽图、WebP 格式。桌面端显示在首页卡片右侧并向左渐隐，手机端变为顶部横幅 |
+| 论文左侧的会议/期刊标签 | `.bib` 中的 `abbr` 字段 | 可选；不填时自动生成，见第 4 节 |
+| 字体 | `public/assets/fonts/` 与 `site.css` 顶部的 `@font-face` | 已自托管 Source Serif 4 与 Inter，无需联网加载 |
 | 主视觉配色和布局 | `public/assets/site.css` | 自定义外观 |
 
 ### 带超链接的 bio 语法
@@ -104,7 +106,7 @@ python -m http.server 8000 --directory dist
 }
 ```
 
-**支持的自定义字段**：`code`、`pdf`、`project`、`featured`、`highlight`、`author_order` 和 `status`。都可省略。`author_order = {alphabetical}` 会在作者列表末尾显示 (α-β)，但不会更改原始作者顺序；只应对明确采用按姓氏字母排序的论文设置。`status = {Accepted}` 可标注已录用但尚未正式发表的论文，无需添加不存在的 DOI 或 PDF 链接。`featured = {true}` 的论文会优先进入主页的「Recent publications」列表。`date = {2026-10-12}` 可提供更精确的日期。
+**支持的自定义字段**：`code`、`pdf`、`project`、`featured`、`highlight`、`author_order`、`status` 和 `abbr`。都可省略。`author_order = {alphabetical}` 会在作者列表末尾显示 (α-β)，但不会更改原始作者顺序；只应对明确采用按姓氏字母排序的论文设置。`status = {Accepted}` 可标注已录用但尚未正式发表的论文，无需添加不存在的 DOI 或 PDF 链接。`featured = {true}` 的论文会优先进入主页的论文列表（论文总数不超过三篇时标题为 Publications，否则为 Selected publications）。`abbr = {EC}` 可指定论文左侧的会议/期刊标签；不填时自动生成：arXiv 预印本显示 arXiv，`AAAI 2027` 显示 AAAI，`ACM-SIAM Symposium on Discrete Algorithms (SODA)` 这类括号内缩写显示 SODA，其余显示 Journal / Conference 等类别名。`date = {2026-10-12}` 可提供更精确的日期。
 
 RIS 示例：
 
@@ -173,6 +175,7 @@ windowlight-academic/
 ├── public/photos/                      # 直接放自己拍摄的照片（提供示例占位图）
 ├── public/assets/
 │   ├── window-watercolor.webp          # 水彩背景
+│   ├── fonts/                          # 自托管 Source Serif 4 / Inter 字体与 OFL 许可证
 │   ├── avatar-placeholder.svg          # 默认占位头像
 │   ├── favicon.svg
 │   ├── site.css
@@ -203,9 +206,10 @@ python scripts/build.py --base /academic-homepage/
 
 ## 8. 细节与定制
 
-- 没有外部字体请求，正文采用系统字体，标题采用系统衬线字体。
-- 风吹纱帘采用极轻的 CSS 动画，并自动遵守系统 `prefers-reduced-motion` 设置。
-- 背景使用独立 WebP 插画，头像可换为 `.jpg` / `.png` / `.webp`。
+- 字体自托管：姓名、标题和论文题目使用 Source Serif 4，正文使用 Inter（均为 SIL Open Font License，许可证见 `public/assets/fonts/`）。不向 Google Fonts 等第三方发送请求，在国内访问也不受影响；希腊字母与扩展拉丁字符的字体子集只在页面用到时才下载。
+- 首页是研究优先的布局：姓名、职位、简介、研究方向、联系方式，随后是论文、学术服务摘要，最后一行链接到摄影集。
+- 背景使用独立 WebP 插画；头像可换为 `.jpg` / `.png` / `.webp`，构建时会自动生成最长边 480px 的 WebP 版本供网页使用，原图保持不变。
+- CSS 与 JS 链接带有内容哈希（`?v=…`），重新部署后浏览器不会继续使用旧样式。
 - 页面在手机、平板和桌面有响应式布局；无需任何浏览器框架。
 - 索引页和全局 SEO 描述来自 `data/profile.json`；填写 `site_url` 后还会生成 sitemap 与 canonical。
 - 首页的精选论文是优先展示 `featured=true` 的文章，不足三篇时用最新的文章补齐。
