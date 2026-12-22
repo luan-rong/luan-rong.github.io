@@ -102,6 +102,7 @@ class BuildTests(unittest.TestCase):
             self.assertIn('Fair Division with Convertible Resources', markup)
             self.assertIn('<strong class="author-self">Rong Luan</strong>, Minming Li, Xiaohui Bei', markup)
             self.assertIn('AAAI 2027 <span class="paper-status">· Accepted</span>', markup)
+            self.assertIn('AAMAS 2027 <span class="paper-status">· Accepted</span>', markup)
             self.assertEqual(markup.count('class="author-order"'), 1)
             # (α-β) opens the author list, and the note explains why with a link.
             self.assertIn('<p class="paper-authors"><span class="author-order" title="Authors listed alphabetically by surname">'
@@ -239,8 +240,7 @@ class DesignTests(unittest.TestCase):
         for tag in profile['research_tags']:
             self.assertIn(f'<li>{tag}</li>', markup)
         self.assertIn('paper-badge--conference" aria-hidden="true">AAAI</span>', markup)
-        self.assertIn('paper-badge--preprint" aria-hidden="true">arXiv</span>', markup)
-        self.assertIn('arXiv preprint <span class="paper-date">· Sep 2026</span>', markup)
+        self.assertIn('paper-badge--conference" aria-hidden="true">AAMAS</span>', markup)
         self.assertIn('<dt>Peer Review</dt><dd><a href="https://www.siam.org/conferences-events/siam-conferences/soda27/"', markup)
         self.assertIn('>SODA 2027</a>', markup)
         self.assertIn('<dt>Student Volunteer</dt><dd>COCOON 2026, APORS Youth Forum 2026</dd>', markup)
