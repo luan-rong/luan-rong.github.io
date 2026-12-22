@@ -95,13 +95,16 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(aaai['status'], 'Accepted')
         self.assertEqual(aaai['category'], 'Conference')
         self.assertFalse(aaai['alphabetical_authors'])
-        self.assertFalse(aaai['links'])
+        full_version_url = 'https://arxiv.org/abs/2612.18418'
+        self.assertEqual(aaai['links'], [{'label': 'Full Version', 'url': full_version_url}])
         self.assertTrue(pmms['alphabetical_authors'])
         for markup in (home_page(profile, pubs, '/'), publications_page(pubs)):
             self.assertIn('Papers marked (α-β) list authors in alphabetical order by surname.', markup)
             self.assertIn('Fair Division with Convertible Resources', markup)
             self.assertIn('<strong class="author-self">Rong Luan</strong>, Minming Li, Xiaohui Bei', markup)
             self.assertIn('AAAI 2027 <span class="paper-status">· Accepted</span>', markup)
+            self.assertIn(f'<a class="paper-link" href="{full_version_url}" '
+                          'target="_blank" rel="noopener noreferrer">Full Version</a>', markup)
             self.assertIn('AAMAS 2027 <span class="paper-status">· Accepted</span>', markup)
             self.assertEqual(markup.count('class="author-order"'), 1)
             # (α-β) opens the author list, and the note explains why with a link.

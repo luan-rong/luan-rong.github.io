@@ -337,7 +337,9 @@ def normalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
 
     links = []
     if url:
-        links.append({"label": "arXiv" if "arxiv.org" in urlsplit(url).netloc else "Paper", "url": url})
+        default_label = "arXiv" if "arxiv.org" in urlsplit(url).netloc else "Paper"
+        link_label = clean_tex(extra_fields.get("url_label", "")) or default_label
+        links.append({"label": link_label, "url": url})
     for label, href in (("PDF", pdf), ("Code", code), ("Project", project)):
         if href and all(link["url"] != href for link in links):
             links.append({"label": label, "url": href})
