@@ -173,8 +173,16 @@ def paper_entry(pub: dict, self_name: str, full: bool = False) -> str:
     first_link = safe_url(links[0]["url"]) if links else ""
     title = (f'<a href="{h(first_link)}"{external_attrs(first_link)}>{h(pub["title"])}</a>'
              if first_link else h(pub["title"]))
-    authors = ", ".join(f'<strong class="author-self">{h(name)}</strong>' if name == self_name else h(name)
-                        for name in pub["authors"].split(", ") if name)
+    equal_contributors = pub.get("equal_contributors", [])
+    author_labels = []
+    for name in filter(None, pub["authors"].split(", ")):
+        label = h(name)
+        if name == self_name:
+            label = f'<strong class="author-self">{label}</strong>'
+        if name in equal_contributors:
+            label += '<sup aria-hidden="true">*</sup><span class="sr-only"> (equal contribution)</span>'
+        author_labels.append(label)
+    authors = ", ".join(author_labels)
     if authors and pub.get("alphabetical_authors"):
         authors = '<span class="author-order" title="Authors listed alphabetically by surname">(α-β)</span> ' + authors
     venue = h(pub["venue"])
@@ -201,10 +209,16 @@ def paper_entry(pub: dict, self_name: str, full: bool = False) -> str:
     </article>'''
 
 
-def alpha_note_html() -> str:
-    """The (α-β) explanation, with a link to why mathematics orders authors alphabetically."""
-    return (f'{h(ALPHA_NOTE)} <a class="why-link" href="{h(ALPHA_WHY_URL)}"{external_attrs(ALPHA_WHY_URL)}>'
-            f'Why?<span class="sr-only"> (AMS statement, PDF)</span>{inline_icon("external")}</a>')
+def authorship_notes_html(pubs: list[dict]) -> str:
+    notes = []
+    if any(pub.get("alphabetical_authors") for pub in pubs):
+        notes.append(
+            f'{h(ALPHA_NOTE)} <a class="why-link" href="{h(ALPHA_WHY_URL)}"{external_attrs(ALPHA_WHY_URL)}>'
+            f'Why?<span class="sr-only"> (AMS statement, PDF)</span>{inline_icon("external")}</a>'
+        )
+    if any(pub.get("equal_contributors") for pub in pubs):
+        notes.append('<span aria-hidden="true">*</span> Authors marked with an asterisk contributed equally.')
+    return "<br>".join(notes)
 
 
 def home_papers(pubs: list[dict], limit: int = 3) -> list[dict]:
@@ -239,7 +253,7 @@ def home_page(profile: dict, pubs: list[dict], base: str, services: dict | None 
     papers = home_papers(pubs)
     entries = "".join(paper_entry(pub, profile["name"]) for pub in papers)
     heading = "Publications" if len(papers) == len(pubs) else "Selected publications"
-    note = f'<p class="section-note">{alpha_note_html()}</p>' if any(p["alphabetical_authors"] for p in papers) else ""
+    notes = authorship_notes_html(papers)
     avatar = base + str(profile.get("avatar") or "assets/avatar-placeholder.svg").lstrip("/")
     affiliation = "".join(f"<span>{h(part)}</span>" for part in (profile.get("department"), profile.get("affiliation")) if part)
     tags = "".join(f"<li>{h(tag)}</li>" for tag in profile.get("research_tags", []))
@@ -269,7 +283,7 @@ def home_page(profile: dict, pubs: list[dict], base: str, services: dict | None 
         <h2 id="papers-title">{heading}</h2>
         <a class="more-link" href="{h(base)}publications/">All publications {inline_icon('arrow')}</a>
       </div>
-      {note}
+      {f'<p class="section-note">{notes}</p>' if notes else ''}
       {f'<div class="paper-list">{entries}</div>' if entries else '<p class="empty-state">Add a .bib or .ris file in data/publications/ to show papers here.</p>'}
     </section>
     {service_summary(services, base) if services else ''}
@@ -292,7 +306,7 @@ def page_head(title: str, intro: str = "", kicker: str = "", action: str = "", t
 
 def publications_page(pubs: list[dict], profile: dict | None = None) -> str:
     profile = profile or get_json("profile.json")
-    intro = alpha_note_html() if any(p["alphabetical_authors"] for p in pubs) else ""
+    intro = authorship_notes_html(pubs)
     scholar = next((safe_url(link.get("url", "")) for link in profile.get("social_links", [])
                     if link.get("icon") == "scholar" and safe_url(link.get("url", ""))), "")
     action = (f'<a class="more-link" href="{h(scholar)}"{external_attrs(scholar)}>Google Scholar {inline_icon("external")}</a>'

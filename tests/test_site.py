@@ -98,6 +98,11 @@ class BuildTests(unittest.TestCase):
         full_version_url = 'https://arxiv.org/abs/2612.18418'
         self.assertEqual(aaai['links'], [{'label': 'Full Version', 'url': full_version_url}])
         self.assertTrue(pmms['alphabetical_authors'])
+        sharing = next(p for p in pubs if p['id'] == 'WongLuanBiswas2027CostSensitiveSharing')
+        self.assertEqual(sharing['authors'], 'Kai Jie Wong, Rong Luan, Arpita Biswas')
+        self.assertEqual(sharing['equal_contributors'], ['Kai Jie Wong', 'Rong Luan'])
+        self.assertFalse(sharing['highlight'])
+        marker = '<sup aria-hidden="true">*</sup><span class="sr-only"> (equal contribution)</span>'
         for markup in (home_page(profile, pubs, '/'), publications_page(pubs)):
             self.assertIn('Papers marked (α-β) list authors in alphabetical order by surname.', markup)
             self.assertIn('Fair Division with Convertible Resources', markup)
@@ -112,6 +117,9 @@ class BuildTests(unittest.TestCase):
                           '(α-β)</span> Xiaohui Bei, ', markup)
             self.assertEqual(markup.count('href="https://www.ams.org/learning-careers/leaders/CultureStatement04.pdf" '
                                           'target="_blank" rel="noopener noreferrer">Why?'), 1)
+            self.assertIn('</a><br><span aria-hidden="true">*</span> Authors marked with an asterisk contributed equally.', markup)
+            self.assertIn(f'Kai Jie Wong{marker}, <strong class="author-self">Rong Luan</strong>{marker}, Arpita Biswas', markup)
+            self.assertEqual(markup.count(marker), 2)
             self.assertNotIn('A little archive', markup)
 
     def test_root_and_project_base(self):

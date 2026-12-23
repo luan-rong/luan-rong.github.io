@@ -351,10 +351,12 @@ def normalize_entry(entry: dict[str, Any]) -> dict[str, Any]:
         url = f"https://arxiv.org/abs/{arxiv_id}"
 
     display_date = (f"{MONTH_LABELS[month]} {year}" if month else str(year)) if year else "Date unavailable"
+    equal_contributors = normalize_authors(extra_fields.get("equal_contributors", "")).split(", ")
     return {
         "id": entry["id"],
         "title": title,
         "authors": authors,
+        "equal_contributors": [name for name in authors.split(", ") if name and name in equal_contributors],
         "venue": venue,
         "year": year,
         "month": month,
